@@ -1,0 +1,337 @@
+{% load church_tags %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Liste de classe - {{ bible_class }}</title>
+    <style>
+        @page {
+            size: A4 landscape;
+            margin: 9mm 12mm 11mm;
+
+            @top-right {
+                content: string(class-name);
+                font-family: "Helvetica", "Arial", sans-serif;
+                font-size: 7.5pt;
+                color: #7a8699;
+            }
+
+            @bottom-center {
+                content: string(church-contact) "  ·  Page " counter(page) " / " counter(pages);
+                font-family: "Helvetica", "Arial", sans-serif;
+                font-size: 7.5pt;
+                color: #7a8699;
+            }
+        }
+
+        @page :first {
+            @top-right {
+                content: none;
+            }
+        }
+
+        body {
+            margin: 0;
+            font-family: "Helvetica", "Arial", sans-serif;
+            font-size: 8.6pt;
+            line-height: 1.28;
+            color: #142033;
+        }
+
+        .masthead {
+            display: table;
+            width: 100%;
+            padding-bottom: 8px;
+            border-bottom: 2px solid #366092;
+        }
+
+        .masthead-main,
+        .masthead-side {
+            display: table-cell;
+            vertical-align: bottom;
+        }
+
+        .masthead-side {
+            width: 38%;
+            padding-left: 16px;
+        }
+
+        .staff-box {
+            padding: 7px 10px;
+            border: 1px solid #c9d6ea;
+            border-left: 4px solid #366092;
+            border-radius: 6px;
+            background: #f5f8fd;
+        }
+
+        .staff-title {
+            margin-bottom: 3px;
+            font-size: 7.2pt;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: #366092;
+        }
+
+        .staff-line {
+            margin: 2px 0;
+            font-size: 9pt;
+        }
+
+        .staff-name {
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .staff-phone {
+            float: right;
+            color: #4b5563;
+        }
+
+        .lead-badge {
+            display: inline-block;
+            padding: 0 5px;
+            border-radius: 3px;
+            background: #366092;
+            color: #ffffff;
+            font-size: 6.8pt;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            vertical-align: 1px;
+        }
+
+        .eyebrow {
+            margin: 0;
+            font-size: 7.5pt;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: #74819a;
+        }
+
+        .title {
+            margin: 4px 0 2px;
+            font-size: 19pt;
+            line-height: 1.1;
+            font-weight: 700;
+            color: #0f172a;
+            string-set: class-name "Liste de classe · " content();
+        }
+
+        .subtitle {
+            margin: 0;
+            font-size: 10pt;
+            color: #5b677a;
+        }
+
+        .edited {
+            font-size: 8.5pt;
+            color: #74819a;
+        }
+
+        .stats {
+            margin: 7px 0 0;
+            font-size: 0;
+        }
+
+        .stat {
+            display: inline-block;
+            margin-right: 6px;
+            padding: 3px 9px;
+            border: 1px solid #dbe3ef;
+            border-radius: 8px;
+            background: #f8fbff;
+            font-size: 8.5pt;
+            color: #4b5563;
+        }
+
+        .stat-value {
+            font-size: 10.5pt;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .stat-alert {
+            border-color: #f5c2c7;
+            background: #fdf2f3;
+        }
+
+        table.roster {
+            width: 100%;
+            margin: 10px 0 0;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+
+        .roster th {
+            padding: 5px 6px;
+            border: 1px solid #2c4f7c;
+            background: #366092;
+            color: #ffffff;
+            font-size: 7.4pt;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            text-align: left;
+            text-transform: uppercase;
+        }
+
+        .roster td {
+            padding: 3px 6px;
+            border: 1px solid #dbe3ef;
+            vertical-align: top;
+            word-wrap: break-word;
+        }
+
+        .roster tbody tr:nth-child(even) {
+            background: #f8fafc;
+        }
+
+        .roster tr {
+            page-break-inside: avoid;
+        }
+
+        .roster .num {
+            text-align: center;
+            color: #74819a;
+        }
+
+        .last-name {
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .sub {
+            display: block;
+            color: #4b5563;
+        }
+
+        .muted {
+            color: #94a3b8;
+        }
+
+        .health {
+            color: #9f1239;
+        }
+
+        .health-label {
+            font-weight: 700;
+        }
+
+        .empty {
+            padding: 18px;
+            text-align: center;
+            color: #74819a;
+        }
+
+        /* Coordonnées reprises dans la marge basse de chaque page. */
+        .church-contact {
+            height: 0;
+            overflow: hidden;
+            string-set: church-contact content();
+        }
+    </style>
+</head>
+<body>
+    {% church_contact as contact %}
+    <div class="church-contact">{% church_name %} — {% church_address %}{% if contact %} — {{ contact }}{% endif %}</div>
+
+    <div class="masthead">
+        <div class="masthead-main">
+            <p class="eyebrow">{% church_name %} · Club biblique · Liste de classe</p>
+            <h1 class="title">{{ bible_class }}</h1>
+            <p class="subtitle">
+                Enfants de {{ bible_class.age_group.min_age }} à {{ bible_class.age_group.max_age }} ans{% if bible_class.room %} · Salle {{ bible_class.room }}{% endif %}
+                <span class="edited">· Édité le {{ print_date|date:"d/m/Y à H:i" }}</span>
+            </p>
+            <div class="stats">
+                <span class="stat"><span class="stat-value">{{ children|length }}</span> / {{ bible_class.max_capacity }} enfants</span>
+                <span class="stat"><span class="stat-value">{{ boys_count }}</span> garçon{{ boys_count|pluralize }}</span>
+                <span class="stat"><span class="stat-value">{{ girls_count }}</span> fille{{ girls_count|pluralize }}</span>
+                <span class="stat{% if health_alerts_count %} stat-alert{% endif %}"><span class="stat-value">{{ health_alerts_count }}</span> allergies / santé</span>
+                <span class="stat"><span class="stat-value">{{ transport_count }}</span> transport</span>
+            </div>
+        </div>
+        <div class="masthead-side">
+            <div class="staff-box">
+                <div class="staff-title">Moniteur{{ monitors|length|pluralize }} de la classe</div>
+                {% for monitor in monitors %}
+                <div class="staff-line">
+                    <span class="staff-name">{{ monitor }}</span>{% if monitor.is_lead %} <span class="lead-badge">Principal</span>{% endif %}{% if monitor.phone %}<span class="staff-phone">{{ monitor.phone }}</span>{% endif %}
+                </div>
+                {% empty %}
+                <div class="staff-line muted">Aucun moniteur assigné</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <table class="roster">
+        <colgroup>
+            <col style="width: 3%">
+            <col style="width: 11%">
+            <col style="width: 10%">
+            <col style="width: 8%">
+            <col style="width: 5.5%">
+            <col style="width: 12.5%">
+            <col style="width: 12.5%">
+            <col style="width: 12.5%">
+            <col style="width: 17%">
+            <col style="width: 8%">
+        </colgroup>
+        <thead>
+            <tr>
+                <th>N°</th>
+                <th>Nom</th>
+                <th>Prénom</th>
+                <th>Naissance</th>
+                <th>Sexe</th>
+                <th>Père</th>
+                <th>Mère</th>
+                <th>Contact d'urgence</th>
+                <th>Allergies / santé</th>
+                <th>Transport</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for child in children %}
+            <tr>
+                <td class="num">{{ forloop.counter }}</td>
+                <td class="last-name">{{ child.last_name }}</td>
+                <td>{{ child.first_name }}</td>
+                <td>{{ child.date_of_birth|date:"d/m/Y" }}<span class="sub">{{ child.age }} ans</span></td>
+                <td>{% if child.gender == 'M' %}Garçon{% elif child.gender == 'F' %}Fille{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td>
+                    {% if child.father_name or child.father_phone %}
+                    {{ child.father_name }}{% if child.father_phone %}<span class="sub">{{ child.father_phone }}</span>{% endif %}
+                    {% else %}<span class="muted">—</span>{% endif %}
+                </td>
+                <td>
+                    {% if child.mother_name or child.mother_phone %}
+                    {{ child.mother_name }}{% if child.mother_phone %}<span class="sub">{{ child.mother_phone }}</span>{% endif %}
+                    {% else %}<span class="muted">—</span>{% endif %}
+                </td>
+                <td>
+                    {% if child.emergency_contact or child.emergency_phone %}
+                    {{ child.emergency_contact }}{% if child.emergency_phone %}<span class="sub">{{ child.emergency_phone }}</span>{% endif %}
+                    {% else %}<span class="muted">—</span>{% endif %}
+                </td>
+                <td>
+                    {% if child.allergies or child.medical_notes %}
+                    <div class="health">
+                        {% if child.allergies %}<div><span class="health-label">Allergies :</span> {{ child.allergies|linebreaksbr }}</div>{% endif %}
+                        {% if child.medical_notes %}<div><span class="health-label">Notes :</span> {{ child.medical_notes|linebreaksbr }}</div>{% endif %}
+                    </div>
+                    {% else %}<span class="muted">—</span>{% endif %}
+                </td>
+                <td>{% if child.needs_transport %}Oui{% else %}<span class="muted">Non</span>{% endif %}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="10" class="empty">Aucun enfant actif dans cette classe</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>

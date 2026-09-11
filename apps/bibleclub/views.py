@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from django.utils import timezone
+from django.utils.text import slugify
 from django.db import transaction
 from django.db.models import Count, Q
 from django.core.paginator import Paginator
@@ -173,6 +174,34 @@ def class_detail(request, pk):
         'is_admin': is_club_admin(request.user),
     }
     return render(request, 'bibleclub/class_detail.html', context)
+
+
+@login_required
+@club_staff_required
+@class_access_required
+def class_print_children(request, pk):
+    """Liste imprimable (PDF) des enfants actifs d'une classe."""
+    from apps.core.pdf_service import PDFService
+    bible_class = get_object_or_404(BibleClass.objects.select_related('age_group'), pk=pk)
+    children = list(bible_class.children.filter(is_active=True).order_by('last_name', 'first_name'))
+    monitors = bible_class.monitors.filter(is_active=True).select_related('user')
+
+    context = {
+        'bible_class': bible_class,
+        'children': children,
+        'monitors': monitors,
+        'boys_count': sum(1 for child in children if child.gender == 'M'),
+        'girls_count': sum(1 for child in children if child.gender == 'F'),
+        'health_alerts_count': sum(1 for child in children if child.allergies or child.medical_notes),
+        'transport_count': sum(1 for child in children if child.needs_transport),
+    }
+    filename = f"liste_classe_{slugify(str(bible_class)) or bible_class.pk}.pdf"
+    return PDFService.generate_pdf(
+        'bibleclub/pdf/class_children_list.html',
+        context,
+        filename=filename,
+        request=request,
+    )
 
 
 @login_required
