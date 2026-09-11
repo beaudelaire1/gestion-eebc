@@ -12,7 +12,7 @@ register = template.Library()
 ALLOWED_TAGS = {
     'a', 'abbr', 'b', 'blockquote', 'br', 'code', 'div', 'em',
     'figcaption', 'figure', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr',
-    'i', 'iframe', 'img', 'li', 'mark', 'ol', 'p', 'pre', 'source',
+    'i', 'iframe', 'img', 'li', 'mark', 'ol', 'p', 'pre', 's', 'source',
     'span', 'strong', 'table', 'tbody', 'td', 'th', 'thead', 'tr',
     'u', 'ul', 'video',
 }

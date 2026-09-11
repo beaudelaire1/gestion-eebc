@@ -1,0 +1,751 @@
+{# Styles communs à l'aperçu écran et au PDF des documents générés.        #}
+{# Une seule feuille : l'aperçu et le PDF en tenaient chacun une, qui divergeaient. #}
+@font-face { font-family: 'Poppins'; font-style: normal; font-weight: 400; src: url('{{ fonts.poppins_regular }}'); }
+@font-face { font-family: 'Poppins'; font-style: italic; font-weight: 400; src: url('{{ fonts.poppins_italic }}'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-weight: 500; src: url('{{ fonts.poppins_medium }}'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-weight: 600; src: url('{{ fonts.poppins_semibold }}'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-weight: 700; src: url('{{ fonts.poppins_bold }}'); }
+@font-face { font-family: 'Playfair Display'; font-style: normal; font-weight: 400 900; src: url('{{ fonts.playfair }}'); }
+@font-face { font-family: 'Playfair Display'; font-style: italic; font-weight: 400 900; src: url('{{ fonts.playfair_italic }}'); }
+
+/* ----- Charte ----------------------------------------------------------- */
+.doc {
+    --doc-navy: {{ theme.navy }};
+    --doc-blue: {{ theme.blue }};
+    --doc-gold: {{ theme.gold }};
+    --doc-ink: #1b2437;
+    --doc-muted: #5b6477;
+    --doc-rule: #d6dce6;
+    --doc-display: 'Playfair Display', Georgia, 'DejaVu Serif', serif;
+    --doc-text: 'Poppins', 'Segoe UI', Arial, 'DejaVu Sans', sans-serif;
+    font-family: var(--doc-text);
+    font-size: 9.4pt;
+    line-height: 1.6;
+    color: var(--doc-ink);
+}
+.doc p,
+.doc h1 {
+    margin: 0;
+}
+
+/* ----- En-tête de lettre, répété sur chaque page ------------------------ */
+.doc .doc-letterhead {
+    hyphens: manual;
+}
+.doc .doc-letterhead__main {
+    display: flex;
+    align-items: center;
+    gap: 11pt;
+}
+.doc .doc-letterhead__logo {
+    flex: none;
+    width: 1.5cm;
+    height: 1.5cm;
+    object-fit: contain;
+}
+.doc .doc-letterhead__identity {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.doc .doc-letterhead__name {
+    font-family: var(--doc-display);
+    /* Le nom tient sur une ligne : « Cabassou » se retrouvait seul en dessous. */
+    font-size: 11.8pt;
+    font-weight: 600;
+    line-height: 1.15;
+    color: var(--doc-navy);
+}
+.doc .doc-letterhead__motto {
+    margin-top: 2pt;
+    font-family: var(--doc-display);
+    font-size: 8.6pt;
+    font-style: italic;
+    color: var(--doc-blue);
+}
+.doc .doc-letterhead__contact {
+    flex: none;
+    max-width: 6.4cm;
+    padding-left: 9pt;
+    border-left: 0.6pt solid var(--doc-gold);
+    font-size: 6.6pt;
+    line-height: 1.55;
+    color: var(--doc-muted);
+}
+
+/* Filet de marque : segment or posé sur un trait bleu marine. En conteneur
+   flexible, le trait et le segment se retrouvaient à deux hauteurs. */
+.doc .doc-rule {
+    height: 2.2pt;
+    margin-top: 8pt;
+    border-bottom: 0.6pt solid var(--doc-navy);
+    background: linear-gradient(to right, var(--doc-gold) 0, var(--doc-gold) 2.2cm, transparent 2.2cm);
+}
+.doc .doc-rule--strong {
+    height: 3pt;
+    border-bottom-width: 1.3pt;
+}
+
+/* ----- Pied de page ----------------------------------------------------- */
+.doc .doc-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12pt;
+    padding-top: 5pt;
+    border-top: 0.5pt solid var(--doc-rule);
+    font-size: 6.8pt;
+    line-height: 1.4;
+    color: var(--doc-muted);
+    hyphens: manual;
+}
+.doc .doc-footer__org {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.doc .doc-footer__org strong {
+    font-weight: 600;
+    color: var(--doc-navy);
+}
+.doc .doc-footer__ref,
+.doc .doc-footer__page {
+    flex: none;
+    white-space: nowrap;
+}
+
+/* ----- Éléments communs ------------------------------------------------- */
+.doc .doc-kicker {
+    font-size: 7.4pt;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--doc-gold);
+}
+.doc .doc-kicker--blue {
+    color: var(--doc-blue);
+}
+.doc .doc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2pt 16pt;
+    font-size: 8pt;
+    color: var(--doc-muted);
+}
+.doc .doc-meta strong {
+    font-weight: 600;
+    color: var(--doc-navy);
+}
+.doc .doc-recipient {
+    flex: none;
+    width: 7.6cm;
+    font-style: normal;
+    line-height: 1.55;
+}
+.doc .doc-recipient .doc-kicker {
+    margin-bottom: 3pt;
+}
+.doc .doc-recipient__name {
+    font-weight: 600;
+    color: var(--doc-navy);
+}
+/* Losange posé sur un filet : même raison qu'au-dessus, sans flex. */
+.doc .doc-ornament {
+    position: relative;
+    width: 6cm;
+    height: 0;
+    margin: 0 auto;
+    border-top: 0.6pt solid var(--doc-gold);
+}
+.doc .doc-ornament span {
+    position: absolute;
+    top: -2.6pt;
+    left: 50%;
+    width: 5pt;
+    height: 5pt;
+    margin-left: -2.5pt;
+    background: var(--doc-gold);
+    transform: rotate(45deg);
+}
+
+/* ----- Corps rédigé dans l'éditeur -------------------------------------- */
+.doc .doc-body {
+    margin-top: 16pt;
+    overflow-wrap: break-word;
+}
+.doc .doc-body > :first-child {
+    margin-top: 0;
+}
+.doc .doc-body p {
+    margin: 0 0 6pt;
+    text-align: justify;
+    hyphens: auto;
+    orphans: 2;
+    widows: 2;
+}
+.doc .doc-body p:empty {
+    height: 6pt;
+    margin: 0;
+}
+.doc .doc-body h1,
+.doc .doc-body h2 {
+    font-family: var(--doc-display);
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--doc-navy);
+    break-after: avoid;
+    page-break-after: avoid;
+}
+.doc .doc-body h1 {
+    margin: 16pt 0 6pt;
+    font-size: 15pt;
+}
+.doc .doc-body h2 {
+    margin: 14pt 0 5pt;
+    font-size: 12pt;
+}
+.doc .doc-body h3 {
+    margin: 10pt 0 3pt;
+    font-size: 7.8pt;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--doc-navy);
+    break-after: avoid;
+    page-break-after: avoid;
+}
+.doc .doc-body ul,
+.doc .doc-body ol {
+    margin: 2pt 0 8pt;
+    padding-left: 15pt;
+}
+.doc .doc-body li {
+    margin-bottom: 2pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+.doc .doc-body ol > li::marker {
+    font-weight: 600;
+    color: var(--doc-navy);
+}
+.doc .doc-body ul > li::marker {
+    color: var(--doc-gold);
+}
+.doc .doc-body blockquote {
+    margin: 8pt 0 10pt;
+    padding: 0 0 0 11pt;
+    border-left: 2pt solid var(--doc-gold);
+    color: var(--doc-navy);
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+.doc .doc-body a {
+    color: var(--doc-blue);
+    text-decoration: none;
+}
+.doc .doc-body strong,
+.doc .doc-body b {
+    font-weight: 600;
+    color: #111a33;
+}
+.doc .doc-body table {
+    width: 100%;
+    margin: 8pt 0 10pt;
+    border-collapse: collapse;
+}
+.doc .doc-body th {
+    padding: 4pt 6pt;
+    border-bottom: 0.9pt solid var(--doc-navy);
+    font-size: 7.4pt;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-align: left;
+    text-transform: uppercase;
+    color: var(--doc-navy);
+}
+.doc .doc-body td {
+    padding: 4pt 6pt;
+    border-bottom: 0.5pt solid var(--doc-rule);
+}
+.doc .doc-body tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+.doc .doc-body .ql-align-center { text-align: center; }
+.doc .doc-body .ql-align-right { text-align: right; }
+.doc .doc-body .ql-align-justify { text-align: justify; }
+.doc .doc-body .ql-indent-1 { margin-left: 2em; }
+.doc .doc-body .ql-indent-2 { margin-left: 4em; }
+.doc .doc-body .ql-indent-3 { margin-left: 6em; }
+.doc .doc-body .ql-indent-4 { margin-left: 8em; }
+.doc .doc-body .ql-indent-5 { margin-left: 10em; }
+.doc .doc-body .ql-indent-6 { margin-left: 12em; }
+.doc .doc-body .ql-indent-7 { margin-left: 14em; }
+.doc .doc-body .ql-indent-8 { margin-left: 16em; }
+
+/* ----- Signature -------------------------------------------------------- */
+.doc .doc-signature {
+    margin-top: 24pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+.doc .doc-signature__inner {
+    width: 7.2cm;
+    margin-left: auto;
+}
+.doc .doc-signature--left .doc-signature__inner {
+    margin-left: 0;
+}
+.doc .doc-signature--center .doc-signature__inner {
+    margin: 0 auto;
+    text-align: center;
+}
+.doc .doc-signature__place {
+    margin-bottom: 6pt;
+}
+.doc .doc-signature__title {
+    font-weight: 600;
+    color: var(--doc-navy);
+}
+.doc .doc-signature__space {
+    height: 1.5cm;
+}
+.doc .doc-signature__name {
+    font-family: var(--doc-display);
+    font-size: 11.5pt;
+    color: var(--doc-ink);
+}
+.doc .doc-signature--certificate {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+}
+.doc .doc-signature--certificate .doc-signature__inner {
+    margin-left: 0;
+}
+.doc .doc-stamp {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.4cm;
+    height: 3.4cm;
+    border: 0.8pt dashed #b7bfce;
+    border-radius: 50%;
+    font-size: 6.4pt;
+    line-height: 1.5;
+    letter-spacing: 0.14em;
+    text-align: center;
+    text-transform: uppercase;
+    color: #98a1b3;
+}
+.doc .doc-watermark {
+    width: 8cm;
+    opacity: 0.03;
+}
+
+/* ----- Courrier : lettre administrative --------------------------------- */
+.doc .doc-letter__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1cm;
+}
+.doc .doc-letter__refs {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-top: 2pt;
+    font-size: 8pt;
+    line-height: 1.8;
+}
+.doc .doc-letter__refs span {
+    display: inline-block;
+    min-width: 3cm;
+    font-size: 6.8pt;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--doc-muted);
+}
+.doc .doc-letter__head .doc-recipient {
+    margin-top: 0.5cm;
+}
+.doc .doc-letter__date {
+    margin-top: 1cm;
+    text-align: right;
+}
+.doc .doc-letter__subject {
+    margin-top: 0.7cm;
+    font-weight: 600;
+    color: var(--doc-navy);
+}
+.doc--letter .doc-body {
+    margin-top: 0.6cm;
+}
+
+/* ----- Convocation ------------------------------------------------------ */
+.doc .doc-convocation__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1cm;
+}
+.doc .doc-convocation__mark {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.doc .doc-convocation__word {
+    font-family: var(--doc-display);
+    font-size: 30pt;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--doc-navy);
+}
+.doc .doc-convocation__mark .doc-rule {
+    width: 5.4cm;
+    margin-top: 9pt;
+}
+.doc .doc-convocation__meta {
+    margin-top: 7pt;
+    font-size: 8pt;
+    color: var(--doc-muted);
+}
+.doc .doc-convocation__object {
+    display: flex;
+    align-items: baseline;
+    gap: 14pt;
+    margin-top: 0.9cm;
+    padding: 9pt 0;
+    border-top: 0.6pt solid var(--doc-navy);
+    border-bottom: 0.5pt solid var(--doc-rule);
+}
+.doc .doc-convocation__object .doc-kicker {
+    flex: none;
+    width: 2cm;
+}
+.doc .doc-convocation__title {
+    font-family: var(--doc-display);
+    font-size: 15pt;
+    font-style: italic;
+    line-height: 1.25;
+    color: var(--doc-navy);
+}
+.doc .doc-convocation__sub {
+    margin-top: 2pt;
+    font-size: 8.6pt;
+    color: var(--doc-muted);
+}
+
+/* ----- Invitation ------------------------------------------------------- */
+.doc .doc-invitation__head {
+    padding-top: 6pt;
+    text-align: center;
+}
+.doc .doc-invitation__head .doc-kicker {
+    margin-top: 12pt;
+    letter-spacing: 0.4em;
+    color: var(--doc-blue);
+}
+.doc .doc-invitation__title {
+    margin: 8pt 0 4pt;
+    font-family: var(--doc-display);
+    font-size: 27pt;
+    font-style: italic;
+    font-weight: 500;
+    line-height: 1.15;
+    color: var(--doc-navy);
+}
+.doc .doc-invitation__sub {
+    font-family: var(--doc-display);
+    font-size: 12pt;
+    color: var(--doc-muted);
+}
+.doc .doc-invitation__to {
+    margin-top: 12pt;
+    font-size: 8.8pt;
+    color: var(--doc-muted);
+}
+.doc .doc-invitation__to strong {
+    font-weight: 600;
+    color: var(--doc-navy);
+}
+.doc .doc-invitation__head .doc-ornament:last-child {
+    margin-top: 14pt;
+}
+.doc--invitation .doc-body {
+    width: 13.5cm;
+    max-width: 100%;
+    margin: 0.8cm auto 0;
+}
+.doc--invitation .doc-body p,
+.doc--invitation .doc-body li {
+    text-align: center;
+}
+.doc--invitation .doc-body ul,
+.doc--invitation .doc-body ol {
+    padding-left: 0;
+    list-style: none;
+}
+.doc--invitation .doc-body blockquote {
+    padding: 0;
+    border: 0;
+    font-style: italic;
+    text-align: center;
+}
+.doc--invitation .doc-body h2 {
+    margin-top: 16pt;
+    font-style: italic;
+    text-align: center;
+}
+.doc--invitation .doc-body h2::after {
+    content: '';
+    display: block;
+    width: 1.2cm;
+    height: 0.8pt;
+    margin: 5pt auto 0;
+    background: var(--doc-gold);
+}
+
+/* ----- Attestation ------------------------------------------------------ */
+.doc .doc-certificate__head {
+    padding-top: 0.4cm;
+    text-align: center;
+}
+.doc .doc-certificate__word {
+    font-family: var(--doc-display);
+    font-size: 36pt;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--doc-navy);
+}
+.doc .doc-certificate__head .doc-ornament {
+    margin-top: 12pt;
+}
+.doc .doc-certificate__nature {
+    margin-top: 10pt;
+    font-family: var(--doc-display);
+    font-size: 14pt;
+    font-style: italic;
+    color: var(--doc-blue);
+}
+.doc .doc-certificate__beneficiary {
+    margin-top: 14pt;
+    font-size: 9pt;
+    color: var(--doc-muted);
+}
+.doc .doc-certificate__beneficiary strong {
+    font-weight: 600;
+    color: var(--doc-navy);
+}
+.doc .doc-certificate__ref {
+    margin-top: 2pt;
+    font-size: 7.4pt;
+    letter-spacing: 0.08em;
+    color: var(--doc-muted);
+}
+.doc--certificate .doc-body {
+    width: 15cm;
+    max-width: 100%;
+    margin: 1.1cm auto 0;
+    font-size: 10.4pt;
+    line-height: 1.85;
+}
+.doc--certificate .doc-body blockquote {
+    padding: 0;
+    border: 0;
+    font-style: italic;
+    text-align: center;
+}
+.doc--certificate .doc-signature {
+    width: 15cm;
+    max-width: 100%;
+    margin: 1.2cm auto 0;
+}
+
+/* ----- Note de service -------------------------------------------------- */
+.doc .doc-memo__bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12pt;
+    padding-bottom: 6pt;
+    border-bottom: 1.6pt solid var(--doc-navy);
+}
+.doc .doc-memo__title {
+    font-family: var(--doc-display);
+    font-size: 22pt;
+    font-weight: 600;
+    line-height: 1.1;
+    color: var(--doc-navy);
+}
+.doc .doc-memo__number {
+    flex: none;
+    font-size: 8.4pt;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--doc-navy);
+}
+.doc .doc-memo__number span {
+    color: var(--doc-gold);
+}
+.doc .doc-memo__grid {
+    width: 100%;
+    border-collapse: collapse;
+}
+.doc .doc-memo__grid th,
+.doc .doc-memo__grid td {
+    padding: 5pt 0;
+    border-bottom: 0.5pt solid var(--doc-rule);
+    text-align: left;
+    vertical-align: baseline;
+}
+.doc .doc-memo__grid th {
+    width: 3.2cm;
+    font-size: 6.8pt;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--doc-muted);
+}
+.doc .doc-memo__grid td {
+    font-size: 9pt;
+}
+.doc .doc-memo__grid td strong {
+    font-weight: 600;
+    color: var(--doc-navy);
+}
+.doc .doc-memo__grid td small {
+    display: block;
+    font-size: 8pt;
+    color: var(--doc-muted);
+}
+.doc--memo .doc-body h2 {
+    margin-top: 14pt;
+    padding-bottom: 3pt;
+    border-bottom: 0.5pt solid var(--doc-rule);
+    font-family: var(--doc-text);
+    font-size: 8.2pt;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+/* ----- Compte rendu ----------------------------------------------------- */
+.doc .doc-minutes__title {
+    margin: 5pt 0 10pt;
+    font-family: var(--doc-display);
+    font-size: 22pt;
+    font-weight: 600;
+    line-height: 1.15;
+    color: var(--doc-navy);
+}
+.doc .doc-minutes__meta {
+    display: flex;
+    border-top: 1pt solid var(--doc-navy);
+    border-bottom: 0.5pt solid var(--doc-rule);
+}
+.doc .doc-minutes__meta > div {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 5pt 10pt;
+}
+.doc .doc-minutes__meta > div:first-child {
+    padding-left: 0;
+}
+.doc .doc-minutes__meta > div + div {
+    border-left: 0.5pt solid var(--doc-rule);
+}
+.doc .doc-minutes__meta span {
+    display: block;
+    font-size: 6.6pt;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--doc-muted);
+}
+.doc .doc-minutes__meta strong {
+    font-size: 8.8pt;
+    font-weight: 600;
+    color: var(--doc-navy);
+}
+.doc .doc-minutes__summary {
+    margin-top: 9pt;
+    font-family: var(--doc-display);
+    font-size: 11pt;
+    font-style: italic;
+    color: var(--doc-muted);
+}
+.doc--minutes .doc-body h2::before {
+    content: '';
+    display: inline-block;
+    width: 5pt;
+    height: 5pt;
+    margin-right: 8pt;
+    vertical-align: 2pt;
+    background: var(--doc-gold);
+}
+
+/* ----- Rapport ---------------------------------------------------------- */
+.doc .doc-report__title {
+    max-width: 15.5cm;
+    margin: 8pt 0 4pt;
+    font-family: var(--doc-display);
+    font-size: 26pt;
+    font-weight: 600;
+    line-height: 1.12;
+    color: var(--doc-navy);
+}
+.doc .doc-report__sub {
+    font-family: var(--doc-display);
+    font-size: 12pt;
+    font-style: italic;
+    color: var(--doc-muted);
+}
+.doc .doc-report__head .doc-meta {
+    margin-top: 12pt;
+}
+.doc--report .doc-body {
+    margin-top: 20pt;
+}
+.doc--report .doc-body h2 {
+    margin-top: 18pt;
+    font-family: var(--doc-text);
+    font-size: 9.6pt;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+.doc--report .doc-body h2::after {
+    content: '';
+    display: block;
+    width: 1.2cm;
+    height: 1.6pt;
+    margin-top: 4pt;
+    background: var(--doc-gold);
+}
+.doc--report .doc-body h3 {
+    font-family: var(--doc-display);
+    font-size: 11pt;
+    font-style: italic;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+/* ----- Autre document --------------------------------------------------- */
+.doc .doc-standard__title {
+    margin: 6pt 0 4pt;
+    font-family: var(--doc-display);
+    font-size: 20pt;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--doc-navy);
+}
+.doc .doc-standard__sub span {
+    font-weight: 600;
+    color: var(--doc-navy);
+}
+.doc .doc-standard__head .doc-meta {
+    margin-top: 8pt;
+}

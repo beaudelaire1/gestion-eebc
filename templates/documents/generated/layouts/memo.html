@@ -1,0 +1,15 @@
+<section class="doc-heading">
+    <div class="doc-memo__bar">
+        <div class="doc-memo__title">{{ theme.kind_label }}</div>
+        <div class="doc-memo__number"><span>N°</span> {{ doc.reference|default:"en cours" }}</div>
+    </div>
+    <table class="doc-memo__grid">
+        <tr><th>Date</th><td>{{ theme.city }}, le {{ date_long }}</td></tr>
+        <tr><th>Émetteur</th><td>{% if doc.signature_name %}{{ doc.signature_name }}{% if doc.signature_title %}, {{ doc.signature_title }}{% endif %}{% else %}{{ theme.church_name }}{% endif %}</td></tr>
+        {% if doc.recipient_name %}<tr><th>{{ theme.recipient_label }}</th><td>{{ doc.recipient_name }}</td></tr>{% endif %}
+        <tr><th>Objet</th><td><strong>{{ doc.title }}</strong>{% if doc.subject %}<small>{{ doc.subject }}</small>{% endif %}</td></tr>
+    </table>
+</section>
+
+{% include 'documents/generated/_body.html' %}
+{% include 'documents/generated/_signature.html' with variant='left' show_place=False %}

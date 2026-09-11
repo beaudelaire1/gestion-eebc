@@ -7,9 +7,9 @@ from django.urls import reverse
 
 
 @pytest.mark.django_db
-class TestGeneratedDocumentsPremium:
+class TestGeneratedDocumentsCharter:
 
-    def test_preview_uses_kind_specific_sober_branding(self, authenticated_client, admin_user):
+    def test_preview_uses_the_minutes_layout(self, authenticated_client, admin_user):
         from apps.documents.models import GeneratedDocument
 
         doc = GeneratedDocument.objects.create(
@@ -28,10 +28,9 @@ class TestGeneratedDocumentsPremium:
 
         assert response.status_code == 200
         content = response.content.decode()
-        assert 'Compte rendu' in content
-        assert 'Séance concernée' in content
-        assert 'Mémoire de séance' in content
-        assert 'document-page--meeting-minutes' in content
+        assert 'doc--minutes' in content
+        assert 'Compte rendu de séance' in content
+        assert 'Synthèse trimestrielle' in content
         assert 'premium' not in content.lower()
         assert 'institutionnel' not in content.lower()
 
@@ -62,7 +61,7 @@ class TestGeneratedDocumentsPremium:
             assert links, f"Lien PDF absent de {page_url}"
             assert all(link.get('target') != '_blank' for link in links)
 
-    def test_document_kinds_expose_distinct_visual_variants(self, authenticated_client, admin_user):
+    def test_document_kinds_expose_distinct_layouts(self, authenticated_client, admin_user):
         from apps.documents.generation import build_generated_document_context
         from apps.documents.models import GeneratedDocument
 
@@ -85,37 +84,29 @@ class TestGeneratedDocumentsPremium:
             created_by=admin_user,
         )
 
-        convocation_response = authenticated_client.get(reverse('documents:generated_preview', args=[convocation.pk]))
-        attestation_response = authenticated_client.get(reverse('documents:generated_preview', args=[attestation.pk]))
+        for doc, layout, marker in (
+            (convocation, 'doc--convocation', 'doc-convocation__word'),
+            (attestation, 'doc--certificate', 'doc-certificate__word'),
+        ):
+            response = authenticated_client.get(reverse('documents:generated_preview', args=[doc.pk]))
+            assert response.status_code == 200
+            assert layout in response.content.decode()
+            assert marker in response.content.decode()
 
-        assert convocation_response.status_code == 200
-        assert attestation_response.status_code == 200
+            pdf_html = render_to_string(
+                'documents/generated/pdf_template.html',
+                build_generated_document_context(doc),
+            )
+            assert layout in pdf_html
+            assert marker in pdf_html
 
-        convocation_content = convocation_response.content.decode()
-        attestation_content = attestation_response.content.decode()
-
-        assert 'document-page--ceremonial-call' in convocation_content
-        assert 'Avis de réunion' in convocation_content
-        assert 'Séance convoquée' in convocation_content
-        assert 'document-page--certificate' in attestation_content
-        assert 'Document certifié' in attestation_content
-        assert 'Nature de l' in attestation_content
-
-        convocation_pdf_html = render_to_string(
-            'documents/generated/pdf_template.html',
-            build_generated_document_context(convocation),
-        )
         attestation_pdf_html = render_to_string(
             'documents/generated/pdf_template.html',
             build_generated_document_context(attestation),
         )
+        assert 'doc-stamp' in attestation_pdf_html
 
-        assert 'document-page--ceremonial-call' in convocation_pdf_html
-        assert 'document-page--certificate' in attestation_pdf_html
-        assert 'CONVOC' in convocation_pdf_html
-        assert 'ATTESTE' in attestation_pdf_html
-
-    def test_invitation_kind_uses_eebc_blue_and_no_generic_subtitle(self, authenticated_client, admin_user):
+    def test_invitation_follows_the_church_charter(self, authenticated_client, admin_user):
         from apps.documents.generation import build_generated_document_context
         from apps.documents.models import GeneratedDocument
 
@@ -133,11 +124,9 @@ class TestGeneratedDocumentsPremium:
 
         assert response.status_code == 200
         content = response.content.decode()
-        assert 'Invitation officielle' in content
-        assert 'document-page--classic-letter' in content
+        assert 'doc--invitation' in content
         assert '#0A36FF' in content
-        assert 'Invité(s)' in content
-        assert 'Support rédigé pour diffusion' not in content
+        assert 'Assemblée EEBC' in content
         assert doc.generate_reference().startswith('EEBC/INV/')
 
         pdf_html = render_to_string(
@@ -145,11 +134,11 @@ class TestGeneratedDocumentsPremium:
             build_generated_document_context(doc),
         )
 
-        assert 'document-page--classic-letter' in pdf_html
+        assert 'doc--invitation' in pdf_html
         assert '#0A36FF' in pdf_html
-        assert 'Support rédigé pour diffusion' not in pdf_html
 
-    def test_courrier_preview_avoids_marketing_labels_and_keeps_subject_inline(self, authenticated_client, admin_user):
+    def test_courrier_states_its_subject_once(self, authenticated_client, admin_user):
+        """La lettre affichait l'objet en tête, puis le modèle en ajoutait un second."""
         from apps.documents.models import GeneratedDocument
 
         doc = GeneratedDocument.objects.create(
@@ -165,22 +154,17 @@ class TestGeneratedDocumentsPremium:
         response = authenticated_client.get(reverse('documents:generated_preview', args=[doc.pk]))
 
         assert response.status_code == 200
-        content = response.content.decode()
-        assert 'Courrier institutionnel' not in content
-        assert 'Correspondance externe' not in content
-        assert 'Mise en forme premium' not in content
-        assert 'subject-banner__label' in content
-        assert 'subject-banner__value' in content
-        assert 'courrier-lead' in content
-        assert 'hero-panel' not in content
-        assert '<div class="brand-overline"></div>' not in content
+        sheet = BeautifulSoup(response.content.decode(), 'html.parser').select_one('.preview-page')
+        text = sheet.get_text()
+        assert text.count('Objet') == 1
+        assert text.count('Demande de vérification') == 1
+        assert sheet.select_one('.doc-letter__subject')
 
-    def test_template_endpoint_returns_richer_convocation_model(self, authenticated_client):
+    def test_template_endpoint_returns_convocation_model(self, authenticated_client):
         response = authenticated_client.get(reverse('documents:generated_template'), {'kind': 'convocation'})
 
         assert response.status_code == 200
         payload = response.json()
-        assert 'Convocation officielle' in payload['html']
         assert 'Ordre du jour' in payload['html']
 
     def test_template_endpoint_returns_invitation_model(self, authenticated_client):
@@ -188,16 +172,22 @@ class TestGeneratedDocumentsPremium:
 
         assert response.status_code == 200
         payload = response.json()
-        assert 'Invitation' in payload['html']
         assert 'Programme' in payload['html']
         assert 'Confirmation souhaitée' in payload['html']
 
-    def test_pdf_generation_keeps_premium_template(self, admin_user):
+    def test_template_models_add_no_frame_nor_second_subject(self):
+        from apps.documents.generation_views import KIND_TEMPLATES
+
+        for kind, html in KIND_TEMPLATES.items():
+            assert '<blockquote' not in html, f"le modèle « {kind} » ouvre encore un encadré"
+        assert 'Objet' not in KIND_TEMPLATES['courrier']
+
+    def test_pdf_generation_produces_a_pdf(self, admin_user):
         from apps.documents.generation import render_generated_document_pdf
         from apps.documents.models import GeneratedDocument
 
         doc = GeneratedDocument.objects.create(
-            title='Attestation premium',
+            title='Attestation de présence',
             kind=GeneratedDocument.Kind.ATTESTATION,
             reference='EEBC/AT/2026/003',
             document_date=date(2026, 4, 18),
@@ -223,7 +213,10 @@ class TestGeneratedDocumentsPremium:
             reference='EEBC/RP/2026/011',
             document_date=date(2026, 4, 18),
             subject='Synthèse longue',
-            body_html='''<p class="ql-align-justify">Premier paragraphe long pour contrôler la justification.</p><p class="ql-align-right ql-indent-1">Bloc secondaire aligné à droite.</p>''',
+            body_html=(
+                '<p class="ql-align-justify">Premier paragraphe long pour contrôler la justification.</p>'
+                '<p class="ql-align-right ql-indent-1">Bloc secondaire aligné à droite.</p>'
+            ),
             signature_name='Marie Exemple',
             signature_title='Chargée de rédaction',
             created_by=admin_user,
@@ -233,7 +226,7 @@ class TestGeneratedDocumentsPremium:
 
         assert response.status_code == 200
         content = response.content.decode()
-        for expected in ('.body .ql-align-justify', '.body .ql-indent-1'):
+        for expected in ('.doc-body .ql-align-justify', '.doc-body .ql-indent-1'):
             assert expected in content
 
         pdf_html = render_to_string(
@@ -241,7 +234,7 @@ class TestGeneratedDocumentsPremium:
             build_generated_document_context(doc),
         )
 
-        for expected in ('.body .ql-align-justify', '.body .ql-indent-1', 'page-break-inside: avoid'):
+        for expected in ('.doc-body .ql-align-justify', '.doc-body .ql-indent-1', 'page-break-inside: avoid'):
             assert expected in pdf_html
 
     def test_form_sanitizes_pasted_styles_and_keeps_font_controls(self):
@@ -252,7 +245,11 @@ class TestGeneratedDocumentsPremium:
             'kind': 'courrier',
             'document_date': '2026-04-18',
             'visibility': 'staff',
-            'body_html': '<p style="line-height: 2.4; color: white; font-family: Cambria; font-size: 18pt;">Texte visible</p><p><br></p><p><br></p><p style="opacity: 0; font-size: 0pt;">Texte caché</p>',
+            'body_html': (
+                '<p style="line-height: 2.4; color: white; font-family: Cambria; font-size: 18pt;">Texte visible</p>'
+                '<p><br></p><p><br></p>'
+                '<p style="opacity: 0; font-size: 0pt;">Texte caché</p>'
+            ),
         })
 
         assert form.is_valid(), form.errors

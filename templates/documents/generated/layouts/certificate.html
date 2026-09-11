@@ -1,0 +1,14 @@
+<section class="doc-heading doc-certificate__head">
+    <div class="doc-certificate__word">{{ theme.kind_label }}</div>
+    <div class="doc-ornament"><span></span></div>
+    <div class="doc-certificate__nature">{{ doc.title }}</div>
+    {% if doc.recipient_name %}
+    <p class="doc-certificate__beneficiary">{{ theme.recipient_label }}&nbsp;: <strong>{{ doc.recipient_name }}</strong>{% if doc.subject %} — {{ doc.subject }}{% endif %}</p>
+    {% elif doc.subject %}
+    <p class="doc-certificate__beneficiary">{{ doc.subject }}</p>
+    {% endif %}
+    <p class="doc-certificate__ref">Réf. {{ doc.reference|default:"en cours" }}</p>
+</section>
+
+{% include 'documents/generated/_body.html' %}
+{% include 'documents/generated/_signature.html' with variant='certificate' show_place=True %}

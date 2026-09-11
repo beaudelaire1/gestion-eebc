@@ -1,0 +1,13 @@
+<section class="doc-heading">
+    <div class="doc-kicker">Compte rendu de séance</div>
+    <h1 class="doc-minutes__title">{{ doc.title }}</h1>
+    <div class="doc-minutes__meta">
+        <div><span>Référence</span><strong>{{ doc.reference|default:"en cours" }}</strong></div>
+        <div><span>Établi le</span><strong>{{ date_long }}</strong></div>
+        {% if doc.recipient_name %}<div><span>{{ theme.recipient_label }}</span><strong>{{ doc.recipient_name }}</strong></div>{% endif %}
+    </div>
+    {% if doc.subject %}<p class="doc-minutes__summary">{{ doc.subject }}</p>{% endif %}
+</section>
+
+{% include 'documents/generated/_body.html' %}
+{% include 'documents/generated/_signature.html' with variant='left' show_place=False %}

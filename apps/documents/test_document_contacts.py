@@ -16,12 +16,15 @@ pytestmark = pytest.mark.django_db
 
 class _Doc:
     kind = 'courrier'
+    title = 'Demande de salle'
     reference = 'EEBC-2026-001'
     body_html = '<p>Bonjour</p>'
     document_date = None
     recipient_name = ''
     recipient_address = ''
     subject = ''
+    signature_name = ''
+    signature_title = ''
 
     def get_kind_display(self):
         return 'Courrier'
@@ -35,8 +38,8 @@ def _render():
 def test_theme_exposes_the_shared_identity():
     context = build_generated_document_context(_Doc())
 
-    assert context['theme']['institution_name'] == CHURCH_INFO['name']
-    assert context['theme']['institution_address'] == CHURCH_INFO['address']
+    assert context['theme']['church_name'] == CHURCH_INFO['name']
+    assert context['theme']['church_address'] == CHURCH_INFO['address']
 
 
 def test_generated_document_shows_address_and_contact():

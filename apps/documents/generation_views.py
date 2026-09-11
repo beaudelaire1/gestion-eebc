@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 
 from apps.core.permissions import role_required
 from .forms import GeneratedDocumentForm
-from .generation import build_generated_document_context, render_generated_document_pdf
+from .generation import build_generated_document_context, font_sources, render_generated_document_pdf
 from .models import Document, GeneratedDocument
 
 
@@ -145,7 +145,11 @@ def generated_preview(request, pk):
     return render(
         request,
         'documents/generated/preview.html',
-        build_generated_document_context(doc, logo_path=static('images/eebc-logo.png')),
+        build_generated_document_context(
+            doc,
+            logo_path=static('images/eebc-logo.png'),
+            fonts=font_sources(for_screen=True),
+        ),
     )
 
 
@@ -230,57 +234,57 @@ def generated_delete(request, pk):
 
 
 # ----- Modèles de contenu prêt-à-l'emploi -----
+# Contenus de départ, limités à ce que l'éditeur sait produire (titres, listes,
+# gras). Ils ne répètent rien de ce que l'en-tête du type affiche déjà : le
+# courrier insérait son propre « Objet », doublant celui de la lettre, et
+# chaque modèle ouvrait sur un encadré.
 KIND_TEMPLATES = {
-    'compte_rendu': """<h2>Cadre de la séance</h2>
-<p><strong>Date :</strong> ___________</p>
-<p><strong>Lieu :</strong> ___________</p>
+    'compte_rendu': """<h2>Ouverture de la séance</h2>
+<p><strong>Date et lieu :</strong> ___________</p>
 <p><strong>Présidence :</strong> ___________</p>
-<p><strong>Participants :</strong> ___________</p>
+<p><strong>Secrétariat de séance :</strong> ___________</p>
+<p><strong>Présents :</strong> ___________</p>
 <p><strong>Excusés :</strong> ___________</p>
-<blockquote><strong>Décision d'ouverture :</strong> la séance est ouverte à ___________ après validation de l'ordre du jour.</blockquote>
+<p>La séance est ouverte à ___________ ; l'ordre du jour est adopté.</p>
 <h2>1. Points examinés</h2>
 <ol><li>...</li></ol>
-<h2>2. Décisions actées</h2>
+<h2>2. Décisions</h2>
 <ol><li>...</li></ol>
-<h2>3. Actions et responsables</h2>
-<ul><li>Action - Responsable - Échéance</li></ul>
+<h2>3. Actions à mener</h2>
+<ul><li>Action — responsable — échéance</li></ul>
 <h2>4. Clôture</h2>
-<p>La séance est levée à ___________.</p>""",
+<p>L'ordre du jour étant épuisé, la séance est levée à ___________.</p>""",
     'courrier': """<p>Madame, Monsieur,</p>
-<p>Nous avons l'honneur de vous écrire au nom de l'Église Évangélique Baptiste de Cabassou concernant ___________.</p>
-<blockquote><strong>Objet du courrier :</strong> précisez ici la demande, le contexte et l'attente formulée.</blockquote>
-<p>À cet effet, nous sollicitons ___________.</p>
-<p>Nous vous prions de bien vouloir nous faire retour dans les meilleurs délais.</p>
-<p>Veuillez agréer, Madame, Monsieur, l'expression de nos salutations distinguées.</p>""",
-    'convocation': """<blockquote><strong>Convocation officielle :</strong> vous êtes prié(e) de prendre part à la séance mentionnée ci-dessous.</blockquote>
+<p>Au nom de l'Église Évangélique Baptiste de Cabassou, nous avons l'honneur de ___________.</p>
+<p>___________</p>
+<p>Nous vous remercions par avance de l'attention que vous porterez à la présente
+et restons à votre disposition pour tout complément d'information.</p>
+<p>Nous vous prions d'agréer, Madame, Monsieur, l'expression de nos salutations distinguées.</p>""",
+    'convocation': """<p>Madame, Monsieur,</p>
+<p>Vous êtes convoqué(e) à la séance mentionnée ci-dessus, qui se tiendra :</p>
 <p><strong>Date :</strong> ___________</p>
 <p><strong>Heure :</strong> ___________</p>
 <p><strong>Lieu :</strong> ___________</p>
-<p><strong>Présidence :</strong> ___________</p>
 <h2>Ordre du jour</h2>
 <ol><li>...</li></ol>
-<p>Votre présence est attendue. En cas d'empêchement, merci d'en informer le secrétariat.</p>""",
-    'invitation': """<blockquote><strong>Invitation :</strong> vous êtes cordialement invité(e) à prendre part à l'événement ci-dessous.</blockquote>
+<p>Votre présence est vivement souhaitée. En cas d'empêchement, merci d'en informer le secrétariat au plus tôt.</p>""",
+    'invitation': """<p>L'Église Évangélique Baptiste de Cabassou a la joie de vous inviter à ___________.</p>
 <p><strong>Date :</strong> ___________</p>
 <p><strong>Heure :</strong> ___________</p>
 <p><strong>Lieu :</strong> ___________</p>
-<p><strong>Adresse :</strong> ___________</p>
 <h2>Programme</h2>
-<ul><li>Accueil</li><li>Temps principal</li><li>Échanges fraternels</li></ul>
-<p>Nous serions honorés de votre présence à cette rencontre.</p>
+<ul><li>Accueil</li><li>Temps principal</li><li>Moment fraternel</li></ul>
+<p>Nous serions honorés de votre présence.</p>
 <p><strong>Confirmation souhaitée avant le :</strong> ___________</p>""",
-    'attestation': """<p>Je soussigné(e), <strong>___________</strong>, agissant en qualité de <strong>___________</strong> au sein de l'Église Évangélique Baptiste de Cabassou, atteste par la présente que <strong>___________</strong> ___________.</p>
-<p><strong>Période ou référence utile :</strong> ___________</p>
-<blockquote>La présente attestation est délivrée à la demande de l'intéressé(e) pour servir et valoir ce que de droit.</blockquote>
-<p><strong>Observations complémentaires :</strong> ___________</p>""",
-    'note_service': """<p><strong>Destinataires :</strong> ___________</p>
-<p><strong>Émetteur :</strong> ___________</p>
-<p><strong>Application :</strong> ___________</p>
-<blockquote><strong>Instruction :</strong> indiquez clairement la mesure, sa date d'entrée en vigueur et les responsables concernés.</blockquote>
+    'attestation': """<p>Je soussigné(e), <strong>___________</strong>, ___________ de l'Église Évangélique
+Baptiste de Cabassou, atteste que <strong>___________</strong> ___________.</p>
+<p>___________</p>
+<p>La présente attestation est délivrée à la demande de l'intéressé(e), pour servir et valoir ce que de droit.</p>""",
+    'note_service': """<p>À compter du ___________, ___________.</p>
 <h2>Dispositions</h2>
 <ol><li>...</li></ol>
-<h2>Suivi</h2>
-<p>Les responsables concernés veilleront à l'exécution de la présente note.</p>""",
+<h2>Mise en œuvre</h2>
+<p>Les responsables concernés veillent à l'application de la présente note, qui prend effet dès sa diffusion.</p>""",
     'rapport': """<h2>1. Objet du rapport</h2>
 <p>...</p>
 <h2>2. Contexte</h2>

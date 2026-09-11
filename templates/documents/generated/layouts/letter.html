@@ -1,0 +1,19 @@
+{# Lettre administrative : références et destinataire, lieu et date, un seul objet. #}
+<section class="doc-heading doc-letter__head">
+    <div class="doc-letter__refs">
+        <div><span>Nos réf.</span>{{ doc.reference|default:"en cours" }}</div>
+        {% if doc.signature_name %}<div><span>Dossier suivi par</span>{{ doc.signature_name }}</div>{% endif %}
+    </div>
+    {% if doc.recipient_name or doc.recipient_address %}
+    <address class="doc-recipient">
+        {% if doc.recipient_name %}<div class="doc-recipient__name">{{ doc.recipient_name }}</div>{% endif %}
+        {% if doc.recipient_address %}<div>{{ doc.recipient_address|linebreaksbr }}</div>{% endif %}
+    </address>
+    {% endif %}
+</section>
+
+<p class="doc-letter__date">{{ theme.city }}, le {{ date_long }}</p>
+<p class="doc-letter__subject">Objet&nbsp;: {{ doc.subject|default:doc.title }}</p>
+
+{% include 'documents/generated/_body.html' %}
+{% include 'documents/generated/_signature.html' with variant='right' show_place=False %}
