@@ -1,0 +1,32 @@
+<div class="col-md-6"{% if second_page %} data-engagement-page-2{% endif %}>
+    <div class="engagement-slot" data-engagement-slot>
+        <div class="engagement-slot-label">{{ label }}</div>
+
+        {# Enveloppe sans classe utilitaire : « d-grid » imposerait display et ignorerait hidden. #}
+        <div data-engagement-choices>
+            <div class="d-grid gap-2">
+                <label class="btn btn-primary engagement-camera">
+                    <i class="bi bi-camera me-2"></i>Prendre une photo
+                    <input type="file" name="{{ name }}" accept="image/*" capture="environment" class="visually-hidden" data-engagement-input>
+                </label>
+                <label class="btn btn-outline-primary">
+                    <i class="bi bi-folder2-open me-2"></i>Choisir un fichier
+                    <input type="file" name="{{ name }}" accept="{{ accept }}" class="visually-hidden" data-engagement-input>
+                </label>
+            </div>
+        </div>
+
+        <div class="engagement-preview" data-engagement-preview hidden>
+            <img alt="Aperçu de la page" class="engagement-thumb" hidden>
+            <div class="engagement-thumb engagement-pdf" data-engagement-pdf-icon hidden>
+                <i class="bi bi-file-earmark-pdf"></i>
+            </div>
+            <div class="engagement-preview-text">
+                <div class="small text-truncate" data-engagement-filename></div>
+                <button type="button" class="btn btn-link btn-sm text-danger p-0" data-engagement-clear>
+                    <i class="bi bi-x-circle me-1"></i>Retirer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

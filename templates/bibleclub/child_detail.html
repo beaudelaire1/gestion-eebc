@@ -87,6 +87,28 @@
             </div>
         </div>
 
+        <!-- Fiche d'engagement -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="card-title"><i class="bi bi-file-earmark-check me-2"></i>Fiche d'engagement</h6>
+            </div>
+            <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+                {% if child.engagement_form %}
+                <span>
+                    <i class="bi bi-check-circle-fill text-success me-2"></i>Reçue{% if child.engagement_form_uploaded_at %} le {{ child.engagement_form_uploaded_at|date:"d/m/Y" }}{% endif %}
+                </span>
+                <a href="{% url 'bibleclub:child_engagement_form' child.pk %}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-eye me-1"></i>Voir la fiche
+                </a>
+                {% else %}
+                <span class="text-muted">Aucune fiche enregistrée</span>
+                <a href="{% url 'bibleclub:child_edit' child.pk %}#fiche-engagement" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-upload me-1"></i>Ajouter la fiche
+                </a>
+                {% endif %}
+            </div>
+        </div>
+
         <!-- Parents -->
         <div class="card mb-4">
             <div class="card-header">

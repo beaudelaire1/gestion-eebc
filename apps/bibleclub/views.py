@@ -3,7 +3,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.http import JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from django.utils import timezone
 from django.utils.text import slugify
@@ -507,6 +508,26 @@ def child_print_registration(request, pk):
         filename=filename,
         request=request,
     )
+
+
+@login_required
+@club_staff_required
+@child_access_required
+@never_cache
+def child_engagement_form(request, pk):
+    """Affiche la fiche d'engagement signée (PDF) de l'enfant."""
+    child = get_object_or_404(Child, pk=pk)
+    if not child.engagement_form:
+        raise Http404("Aucune fiche d'engagement pour cet enfant.")
+
+    try:
+        engagement_file = child.engagement_form.open('rb')
+    except Exception:
+        logger.warning("Fiche d'engagement illisible pour l'enfant %s", child.pk, exc_info=True)
+        raise Http404("Fiche d'engagement indisponible.")
+
+    filename = f"fiche_engagement_{slugify(child.last_name)}_{slugify(child.first_name)}.pdf"
+    return FileResponse(engagement_file, content_type='application/pdf', filename=filename)
 
 
 @login_required

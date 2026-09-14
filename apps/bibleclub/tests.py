@@ -1,11 +1,15 @@
 """
 Tests pour l'app bibleclub — modèles, validations.
 """
+import re
 import pytest
 from datetime import date, datetime, timedelta
+from io import BytesIO
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
+from PIL import Image
 from django.template.loader import render_to_string
 from django.urls import reverse
 
@@ -269,3 +273,195 @@ class TestAttendance:
             status='present',
         )
         assert att.pk is not None
+
+
+def _photo_upload(name='page.jpg'):
+    buffer = BytesIO()
+    Image.new('RGB', (1200, 1600), 'white').save(buffer, 'JPEG')
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type='image/jpeg')
+
+
+def _pdf_bytes():
+    buffer = BytesIO()
+    pages = [Image.new('RGB', (600, 800), 'white') for _ in range(2)]
+    pages[0].save(buffer, 'PDF', save_all=True, append_images=pages[1:])
+    return buffer.getvalue()
+
+
+def _pdf_page_count(data):
+    return len(re.findall(rb'/Type\s*/Page(?!s)', data))
+
+
+@pytest.mark.django_db
+class TestChildEngagementForm:
+
+    @pytest.fixture
+    def bible_class(self, age_group):
+        return BibleClass.objects.create(age_group=age_group, room='Arche')
+
+    @pytest.fixture
+    def child(self, bible_class):
+        return Child.objects.create(
+            first_name='Lea',
+            last_name='Martin',
+            date_of_birth=date(2018, 3, 14),
+            gender='F',
+            bible_class=bible_class,
+            father_name='Pierre Martin',
+            father_phone='0694111222',
+        )
+
+    def _post_edit(self, client, child, **extra):
+        data = {
+            'first_name': child.first_name,
+            'last_name': child.last_name,
+            'date_of_birth': '2018-03-14',
+            'gender': 'F',
+            'bible_class': child.bible_class_id,
+            'father_name': child.father_name,
+            'father_phone': child.father_phone,
+        }
+        data.update(extra)
+        return client.post(reverse('bibleclub:child_edit', args=[child.pk]), data)
+
+    def _stored_bytes(self, child):
+        child.refresh_from_db()
+        with child.engagement_form.open('rb') as stored:
+            return stored.read()
+
+    def _monitor_client(self, client, bible_class):
+        monitor = Monitor.objects.create(user=UserFactory(role='moniteur'), bible_class=bible_class)
+        client.force_login(monitor.user)
+        return client
+
+    def test_two_photos_are_stored_as_one_two_page_pdf(self, authenticated_client, child):
+        response = self._post_edit(
+            authenticated_client, child,
+            engagement_page_1=_photo_upload('page1.jpg'),
+            engagement_page_2=_photo_upload('page2.jpg'),
+        )
+
+        assert response.status_code == 302
+        data = self._stored_bytes(child)
+        assert data.startswith(b'%PDF-')
+        assert _pdf_page_count(data) == 2
+        assert child.engagement_form_uploaded_at is not None
+        # Le chemin de stockage ne doit pas révéler l'identité de l'enfant.
+        assert child.engagement_form.name.startswith('bibleclub/engagements/')
+        assert 'martin' not in child.engagement_form.name.lower()
+
+    def test_pdf_is_kept_as_sent(self, authenticated_client, child):
+        pdf = _pdf_bytes()
+
+        response = self._post_edit(
+            authenticated_client, child,
+            engagement_page_1=SimpleUploadedFile('fiche.pdf', pdf, content_type='application/pdf'),
+        )
+
+        assert response.status_code == 302
+        assert self._stored_bytes(child) == pdf
+
+    def test_pdf_with_another_page_is_rejected(self, authenticated_client, child):
+        response = self._post_edit(
+            authenticated_client, child,
+            engagement_page_1=SimpleUploadedFile('fiche.pdf', _pdf_bytes(), content_type='application/pdf'),
+            engagement_page_2=_photo_upload(),
+        )
+
+        assert response.status_code == 200
+        assert "Un PDF doit contenir toute la fiche" in response.content.decode()
+        child.refresh_from_db()
+        assert not child.engagement_form
+
+    def test_unreadable_file_is_rejected(self, authenticated_client, child):
+        response = self._post_edit(
+            authenticated_client, child,
+            engagement_page_1=SimpleUploadedFile('page.jpg', b'pas une image', content_type='image/jpeg'),
+        )
+
+        assert response.status_code == 200
+        assert "Page 1 : fichier non reconnu" in response.content.decode()
+        child.refresh_from_db()
+        assert not child.engagement_form
+
+    def test_replacing_the_form_deletes_the_previous_file(
+        self, authenticated_client, child, django_capture_on_commit_callbacks
+    ):
+        self._post_edit(authenticated_client, child, engagement_page_1=_photo_upload())
+        child.refresh_from_db()
+        previous_name = child.engagement_form.name
+        storage = child.engagement_form.storage
+
+        with django_capture_on_commit_callbacks(execute=True):
+            self._post_edit(authenticated_client, child, engagement_page_1=_photo_upload())
+
+        child.refresh_from_db()
+        assert child.engagement_form.name != previous_name
+        assert storage.exists(child.engagement_form.name)
+        assert not storage.exists(previous_name)
+
+    def test_removing_the_form(self, authenticated_client, child, django_capture_on_commit_callbacks):
+        self._post_edit(authenticated_client, child, engagement_page_1=_photo_upload())
+        child.refresh_from_db()
+        previous_name = child.engagement_form.name
+        storage = child.engagement_form.storage
+
+        with django_capture_on_commit_callbacks(execute=True):
+            self._post_edit(authenticated_client, child, engagement_remove='on')
+
+        child.refresh_from_db()
+        assert not child.engagement_form
+        assert child.engagement_form_uploaded_at is None
+        assert not storage.exists(previous_name)
+
+    def test_editing_other_fields_keeps_the_form(self, authenticated_client, child):
+        self._post_edit(authenticated_client, child, engagement_page_1=_photo_upload())
+        child.refresh_from_db()
+        name = child.engagement_form.name
+
+        self._post_edit(authenticated_client, child, notes='Aime chanter')
+
+        child.refresh_from_db()
+        assert child.engagement_form.name == name
+        assert child.notes == 'Aime chanter'
+
+    def test_monitor_of_the_class_can_view_the_form(self, authenticated_client, client, child, bible_class):
+        self._post_edit(authenticated_client, child, engagement_page_1=_photo_upload())
+        authenticated_client.logout()
+        monitor_client = self._monitor_client(client, bible_class)
+
+        response = monitor_client.get(reverse('bibleclub:child_engagement_form', args=[child.pk]))
+
+        assert response.status_code == 200
+        assert response['Content-Type'] == 'application/pdf'
+        assert 'fiche_engagement_martin_lea.pdf' in response['Content-Disposition']
+        assert 'no-store' in response['Cache-Control']
+        assert b''.join(response.streaming_content).startswith(b'%PDF-')
+
+    def test_monitor_of_another_class_cannot_view_the_form(
+        self, authenticated_client, client, child, age_group
+    ):
+        self._post_edit(authenticated_client, child, engagement_page_1=_photo_upload())
+        authenticated_client.logout()
+        other_class = BibleClass.objects.create(age_group=age_group, room='Autre salle')
+        monitor_client = self._monitor_client(client, other_class)
+
+        response = monitor_client.get(reverse('bibleclub:child_engagement_form', args=[child.pk]))
+
+        assert response.status_code == 302
+        assert response['Location'] == reverse('bibleclub:children_list')
+
+    def test_missing_form_returns_404(self, authenticated_client, child):
+        response = authenticated_client.get(reverse('bibleclub:child_engagement_form', args=[child.pk]))
+
+        assert response.status_code == 404
+
+    def test_pages_offer_the_engagement_form(self, authenticated_client, child):
+        form_page = authenticated_client.get(reverse('bibleclub:child_edit', args=[child.pk])).content.decode()
+        assert 'capture="environment"' in form_page
+        assert 'name="engagement_page_1"' in form_page
+        assert 'name="engagement_page_2"' in form_page
+
+        self._post_edit(authenticated_client, child, engagement_page_1=_photo_upload())
+        detail = authenticated_client.get(reverse('bibleclub:child_detail', args=[child.pk])).content.decode()
+        assert reverse('bibleclub:child_engagement_form', args=[child.pk]) in detail

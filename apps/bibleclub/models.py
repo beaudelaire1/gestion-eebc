@@ -2,6 +2,10 @@ from django.db import models
 from django.conf import settings
 from django.utils import timezone
 
+from apps.documents.storage import document_storage
+
+from .engagement import engagement_upload_to
+
 
 class AgeGroup(models.Model):
     """
@@ -123,7 +127,18 @@ class Child(models.Model):
         verbose_name="Genre"
     )
     photo = models.ImageField(upload_to='bibleclub/children/', blank=True, null=True, verbose_name="Photo")
-    
+
+    # Fiche d'engagement signée, toujours conservée en PDF (voir engagement.py)
+    engagement_form = models.FileField(
+        upload_to=engagement_upload_to,
+        storage=document_storage,
+        blank=True,
+        verbose_name="Fiche d'engagement",
+    )
+    engagement_form_uploaded_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="Fiche d'engagement reçue le"
+    )
+
     # Classe
     bible_class = models.ForeignKey(
         BibleClass,

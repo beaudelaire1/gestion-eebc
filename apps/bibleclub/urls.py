@@ -34,6 +34,7 @@ urlpatterns = [
     ),
     path('children/<int:pk>/delete/', views.child_delete, name='child_delete'),
     path('children/<int:pk>/print/', views.child_print_registration, name='child_print_registration'),
+    path('children/<int:pk>/engagement-form/', views.child_engagement_form, name='child_engagement_form'),
     
     # Sessions
     path('sessions/', views.session_list, name='session_list'),

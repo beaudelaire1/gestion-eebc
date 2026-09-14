@@ -1,14 +1,39 @@
+import logging
+
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import timezone
+from .engagement import build_engagement_pdf
 from .models import Child, BibleClass, AgeGroup
 from apps.core.forms import make_field_searchable
 from apps.transport.models import DriverProfile
+
+logger = logging.getLogger(__name__)
+
+
+def _delete_engagement_file(name):
+    storage = Child._meta.get_field('engagement_form').storage
+    try:
+        storage.delete(name)
+    except Exception:
+        logger.warning("Ancienne fiche d'engagement non supprimée du stockage : %s", name, exc_info=True)
 
 
 class ChildForm(forms.ModelForm):
     """
     Formulaire pour créer/modifier un enfant du club biblique.
     """
+
+    # Chaque page arrive soit de l'appareil photo, soit d'un fichier choisi :
+    # les deux boutons du gabarit partagent le même nom de champ.
+    engagement_page_1 = forms.FileField(required=False, label="Page 1 (ou PDF complet)")
+    engagement_page_2 = forms.FileField(required=False, label="Page 2")
+    engagement_remove = forms.BooleanField(
+        required=False,
+        label="Supprimer la fiche enregistrée",
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
     
     class Meta:
         model = Child
@@ -145,7 +170,9 @@ class ChildForm(forms.ModelForm):
     
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        
+        # PDF de la fiche d'engagement, préparé par clean() et posé par save()
+        self.engagement_pdf = None
+
         # Filtrer les classes actives + inclure la classe actuelle si inactive
         current_class = getattr(self.instance, 'bible_class', None) if self.instance and self.instance.pk else None
         qs = BibleClass.objects.filter(is_active=True)
@@ -175,7 +202,8 @@ class ChildForm(forms.ModelForm):
     
     def clean(self):
         cleaned_data = super().clean()
-        
+        self._clean_engagement_form(cleaned_data)
+
         # Au moins un parent (père ou mère) doit être renseigné avec nom + téléphone
         father_name = cleaned_data.get('father_name', '').strip()
         father_phone = cleaned_data.get('father_phone', '').strip()
@@ -200,7 +228,30 @@ class ChildForm(forms.ModelForm):
             })
         
         return cleaned_data
-    
+
+    def _clean_engagement_form(self, cleaned_data):
+        try:
+            self.engagement_pdf = build_engagement_pdf([
+                cleaned_data.get('engagement_page_1'),
+                cleaned_data.get('engagement_page_2'),
+            ])
+        except ValidationError as error:
+            self.add_error('engagement_page_1', error)
+
+    def _apply_engagement_form(self, instance):
+        """Pose la nouvelle fiche ou retire l'actuelle ; retourne le nom du fichier remplacé."""
+        if self.engagement_pdf is None and not self.cleaned_data.get('engagement_remove'):
+            return None
+
+        replaced_name = instance.engagement_form.name
+        if self.engagement_pdf is not None:
+            instance.engagement_form.save('fiche.pdf', self.engagement_pdf, save=False)
+            instance.engagement_form_uploaded_at = timezone.now()
+        else:
+            instance.engagement_form = ''
+            instance.engagement_form_uploaded_at = None
+        return replaced_name
+
     def save(self, commit=True):
         instance = super().save(commit=False)
         
@@ -220,10 +271,14 @@ class ChildForm(forms.ModelForm):
                 
                 if bible_class:
                     instance.bible_class = bible_class
-        
+
+        replaced_engagement = self._apply_engagement_form(instance)
+
         if commit:
             instance.save()
-        
+            if replaced_engagement:
+                transaction.on_commit(lambda: _delete_engagement_file(replaced_engagement))
+
         return instance
 
 

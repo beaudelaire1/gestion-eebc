@@ -102,6 +102,68 @@
         background-color: var(--eebc-primary);
         border-color: var(--eebc-primary);
     }
+
+    .engagement-current {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        background: var(--eebc-gray-50);
+        border-radius: 12px;
+        padding: 0.75rem 1rem;
+    }
+
+    .engagement-slot {
+        border: 2px dashed var(--eebc-gray-300);
+        border-radius: 12px;
+        padding: 1rem;
+        height: 100%;
+    }
+
+    .engagement-slot-label {
+        font-weight: 600;
+        margin-bottom: 0.75rem;
+    }
+
+    /* L'appareil photo n'a de sens que sur un appareil tactile (téléphone, tablette). */
+    .engagement-camera {
+        display: none;
+    }
+
+    @media (hover: none) and (pointer: coarse) {
+        .engagement-camera {
+            display: inline-block;
+        }
+    }
+
+    .engagement-preview {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .engagement-thumb {
+        width: 72px;
+        height: 96px;
+        border-radius: 8px;
+        object-fit: cover;
+        border: 1px solid var(--eebc-gray-200);
+        flex-shrink: 0;
+    }
+
+    .engagement-pdf {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2rem;
+        color: var(--eebc-danger);
+        background: var(--eebc-gray-50);
+    }
+
+    .engagement-preview-text {
+        min-width: 0;
+        flex-grow: 1;
+    }
 </style>
 {% endblock %}
 
@@ -254,6 +316,45 @@
                         <div class="text-danger small mt-1">{{ form.mother_email.errors.0 }}</div>
                         {% endif %}
                     </div>
+                </div>
+            </div>
+
+            <!-- Fiche d'engagement -->
+            <div class="form-section" id="fiche-engagement">
+                <h3 class="form-section-title">
+                    <i class="bi bi-file-earmark-check"></i>
+                    Fiche d'engagement
+                </h3>
+                <p class="text-muted small mb-3">
+                    Fiche signée par les parents : prenez chaque page en photo, ou envoyez le PDF complet.
+                    Les photos sont regroupées en un seul PDF.
+                </p>
+
+                {% if child and child.engagement_form %}
+                <div class="engagement-current mb-3">
+                    <i class="bi bi-check-circle-fill text-success"></i>
+                    <div class="flex-grow-1">
+                        Fiche enregistrée{% if child.engagement_form_uploaded_at %} le {{ child.engagement_form_uploaded_at|date:"d/m/Y" }}{% endif %}
+                        <a href="{% url 'bibleclub:child_engagement_form' child.pk %}" target="_blank" rel="noopener" class="ms-2">Voir</a>
+                        <div class="small text-muted">Ajouter une nouvelle fiche remplace celle-ci.</div>
+                    </div>
+                    <div class="form-check mb-0">
+                        {{ form.engagement_remove }}
+                        <label class="form-check-label" for="{{ form.engagement_remove.id_for_label }}">Supprimer</label>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% for error in form.engagement_page_1.errors %}
+                <div class="alert alert-danger py-2 small">{{ error }}</div>
+                {% endfor %}
+                {% for error in form.engagement_page_2.errors %}
+                <div class="alert alert-danger py-2 small">{{ error }}</div>
+                {% endfor %}
+
+                <div class="row g-3">
+                    {% include 'bibleclub/partials/engagement_page_slot.html' with name=form.engagement_page_1.html_name label=form.engagement_page_1.label accept="application/pdf,image/jpeg,image/png,image/webp" %}
+                    {% include 'bibleclub/partials/engagement_page_slot.html' with name=form.engagement_page_2.html_name label=form.engagement_page_2.label accept="image/jpeg,image/png,image/webp" second_page=True %}
                 </div>
             </div>
 
@@ -454,6 +555,75 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
+
+    // Fiche d'engagement : pour chaque page, une photo ou un fichier
+    const engagementSlots = Array.from(document.querySelectorAll('[data-engagement-slot]'));
+    const secondPageColumn = document.querySelector('[data-engagement-page-2]');
+
+    function isPdfFile(file) {
+        return file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    }
+
+    function slotInputs(slot) {
+        return Array.from(slot.querySelectorAll('[data-engagement-input]'));
+    }
+
+    function resetEngagementSlot(slot) {
+        slotInputs(slot).forEach(function(input) { input.value = ''; });
+        slot.querySelector('[data-engagement-choices]').hidden = false;
+        slot.querySelector('[data-engagement-preview]').hidden = true;
+    }
+
+    // Un PDF contient déjà toute la fiche : la page 2 n'a plus lieu d'être.
+    function toggleSecondPage() {
+        const firstPageIsPdf = slotInputs(engagementSlots[0]).some(function(input) {
+            return input.files.length && isPdfFile(input.files[0]);
+        });
+        if (firstPageIsPdf) {
+            resetEngagementSlot(engagementSlots[1]);
+        }
+        secondPageColumn.hidden = firstPageIsPdf;
+    }
+
+    engagementSlots.forEach(function(slot) {
+        const preview = slot.querySelector('[data-engagement-preview]');
+        const image = preview.querySelector('img');
+        const pdfIcon = preview.querySelector('[data-engagement-pdf-icon]');
+        const filename = preview.querySelector('[data-engagement-filename]');
+
+        slotInputs(slot).forEach(function(input) {
+            input.addEventListener('change', function() {
+                const file = input.files[0];
+                if (!file) {
+                    return;
+                }
+                // Une seule source par page : la photo remplace le fichier et inversement.
+                slotInputs(slot).forEach(function(other) {
+                    if (other !== input) {
+                        other.value = '';
+                    }
+                });
+
+                const pdf = isPdfFile(file);
+                filename.textContent = file.name;
+                pdfIcon.hidden = !pdf;
+                image.hidden = pdf;
+                if (!pdf) {
+                    const reader = new FileReader();
+                    reader.onload = function(e) { image.src = e.target.result; };
+                    reader.readAsDataURL(file);
+                }
+                slot.querySelector('[data-engagement-choices]').hidden = true;
+                preview.hidden = false;
+                toggleSecondPage();
+            });
+        });
+
+        preview.querySelector('[data-engagement-clear]').addEventListener('click', function() {
+            resetEngagementSlot(slot);
+            toggleSecondPage();
+        });
+    });
 });
 </script>
 {% endblock %}
