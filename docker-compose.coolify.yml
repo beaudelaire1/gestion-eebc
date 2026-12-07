@@ -48,6 +48,14 @@ x-app-environment: &app-environment
   EMAIL_PASSWORD_SECRETARIAT: "${EMAIL_PASSWORD_SECRETARIAT:-}"
   EMAIL_PASSWORD_MULTIMEDIA: "${EMAIL_PASSWORD_MULTIMEDIA:-}"
 
+  # Amorcage du compte administrateur, joue par migrate.sh a chaque
+  # deploiement. Sans ces variables l'etape est simplement ignoree. Le mot de
+  # passe n'est utilise qu'a la creation : un compte deja present n'est jamais
+  # reecrit, et le changement de mot de passe est exige a la premiere connexion.
+  DJANGO_SUPERUSER_USERNAME: "${DJANGO_SUPERUSER_USERNAME:-}"
+  DJANGO_SUPERUSER_EMAIL: "${DJANGO_SUPERUSER_EMAIL:-}"
+  DJANGO_SUPERUSER_PASSWORD: "${DJANGO_SUPERUSER_PASSWORD:-}"
+
   # Identite de l'organisme imprimee sur les recus fiscaux et les recus de don.
   CHURCH_NAME: "${CHURCH_NAME:-}"
   CHURCH_ADDRESS: "${CHURCH_ADDRESS:-}"

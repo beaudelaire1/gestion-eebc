@@ -161,4 +161,11 @@ else:
     call_command('setup_sites')
 PYSEED
 
+# Une base fraiche ne contient aucun utilisateur : sans cette etape, personne
+# ne peut se connecter au site, pas meme pour creer le premier compte. La
+# commande est idempotente et ne reecrit jamais le mot de passe d'un compte
+# existant.
+echo "=== Compte administrateur ==="
+python manage.py ensure_admin
+
 echo "=== Migration terminee avec succes ==="
