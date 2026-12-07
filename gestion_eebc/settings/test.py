@@ -17,7 +17,18 @@ DEBUG = False
 # =============================================================================
 # DATABASE - PostgreSQL en CI (via DATABASE_URL), SQLite sinon
 # =============================================================================
-DATABASE_URL = os.environ.get('DATABASE_URL')
+# `base.py` appelle load_dotenv(.env), donc le DATABASE_URL de PRODUCTION se
+# retrouve dans os.environ des qu'on lance pytest sur un poste de developpement.
+# L'utiliser tel quel ferait creer puis detruire une base `test_<nom>` sur le
+# serveur de production. On n'accepte donc une base externe que lorsqu'elle est
+# demandee explicitement :
+#   - TEST_DATABASE_URL, pose a la main pour tester sur PostgreSQL en local ;
+#   - DATABASE_URL, uniquement en integration continue, ou la variable CI est
+#     positionnee par la forge et ou la base est un service jetable.
+# Partout ailleurs, SQLite en memoire.
+DATABASE_URL = os.environ.get('TEST_DATABASE_URL') or (
+    os.environ.get('DATABASE_URL') if os.environ.get('CI') else None
+)
 if DATABASE_URL:
     import dj_database_url
 
