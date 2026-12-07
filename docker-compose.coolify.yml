@@ -9,8 +9,18 @@ x-app-environment: &app-environment
   ALLOWED_HOSTS: "${ALLOWED_HOSTS:?}"
   CSRF_TRUSTED_ORIGINS: "${CSRF_TRUSTED_ORIGINS:?}"
   CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-}"
+  # Derriere Cloudflare, CF-Connecting-IP est la seule source fiable de
+  # l'IP cliente : X-Forwarded-For ne remonte que l'IP du noeud Cloudflare,
+  # ce qui ferait compter tous les visiteurs ensemble par le rate limiting
+  # et attribuerait toutes les actions aux memes adresses dans les journaux
+  # d'audit. L'en-tete n'est digne de confiance que parce que l'origine
+  # n'est pas joignable en direct : eebc-docker-firewall.sh sur le VPS
+  # restreint 80 et 443 aux plages publiees par Cloudflare. Sans ce
+  # filtrage l'en-tete serait falsifiable. Voir DEPLOY_COOLIFY.md § 16.
+  # TRUSTED_PROXY_IPS reste requis : il sert de repli quand l'en-tete est
+  # absent, par exemple pour un appel interne au reseau Docker.
   TRUSTED_PROXY_IPS: "${TRUSTED_PROXY_IPS:?}"
-  TRUSTED_CLIENT_IP_HEADER: "${TRUSTED_CLIENT_IP_HEADER:-}"
+  TRUSTED_CLIENT_IP_HEADER: "${TRUSTED_CLIENT_IP_HEADER:-HTTP_CF_CONNECTING_IP}"
 
   DATABASE_URL: "${DATABASE_URL:?}"
   REDIS_URL: "${REDIS_URL:?}"

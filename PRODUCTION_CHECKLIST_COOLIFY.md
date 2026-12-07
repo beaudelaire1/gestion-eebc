@@ -28,6 +28,22 @@ Cette checklist exige des preuves observées sur l'environnement netcup/Coolify.
 - [ ] `TRUSTED_PROXY_IPS` contient uniquement le subnet réellement utilisé par le proxy.
 - [ ] aucun `0.0.0.0/0` ou `::/0` n'est configuré.
 - [ ] l'IP cliente observée par le rate limiting correspond au client et non à Traefik.
+- [ ] `TRUSTED_CLIENT_IP_HEADER=HTTP_CF_CONNECTING_IP` derrière Cloudflare, et l'IP
+      journalisée est bien celle du visiteur, pas celle d'un nœud Cloudflare.
+
+## Exposition réseau
+
+`ufw` ne protège pas les ports publiés par Docker : Docker écrit ses propres règles et
+court-circuite la chaîne `INPUT`. Les preuves ci-dessous doivent être obtenues **depuis un
+poste externe**, pas depuis le VPS.
+
+- [ ] `eebc-docker-firewall.service` est `enabled` et `active`.
+- [ ] 8000, 6001, 6002 et 8080 ne répondent pas depuis Internet.
+- [ ] 80/tcp, 443/tcp **et 443/udp** sont restreints aux plages publiées par Cloudflare
+      (le `443/udp` compte : Traefik publie HTTP/3).
+- [ ] l'origine ne répond plus en direct : `curl --resolve eglise-ebc.org:443:<IP> …` expire.
+- [ ] le site répond toujours `200` via Cloudflare après application du filtrage.
+- [ ] les règles survivent à un `systemctl restart docker` puis à un redémarrage du VPS.
 
 ## PostgreSQL
 
@@ -115,6 +131,9 @@ Cette checklist exige des preuves observées sur l'environnement netcup/Coolify.
 - [ ] médias transférés si nécessaire.
 - [ ] recette Coolify validée avant changement DNS.
 - [ ] DNS basculé.
+- [ ] SSL/TLS Cloudflare en **Full (strict)**, l'origine présentant un certificat Let's Encrypt
+      valide — en « Full », Cloudflare accepte n'importe quel certificat côté origine, y compris
+      un faux.
 - [ ] sauvegarde PostgreSQL Coolify planifiée, copiée hors du VPS, et restauration testée.
 
 ## Verdict

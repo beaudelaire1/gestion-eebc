@@ -52,6 +52,53 @@ l'interface Coolify.
 ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw enable
 ```
 
+### Pare-feu des ports publiés par Docker
+
+`ufw` ne suffit pas. Docker écrit ses propres règles et court-circuite la chaîne
+`INPUT` que filtre `ufw` : un port publié par un conteneur reste joignable depuis
+Internet même quand `ufw` affiche `deny incoming`. `DOCKER-USER` est la seule
+chaîne que Docker ne réécrit pas au démarrage d'un conteneur.
+
+Le filtrage doit porter sur `--ctorigdstport`, le port **avant** traduction
+d'adresse. Dans `DOCKER-USER` le paquet est déjà DNATé vers le port interne du
+conteneur : `--dport 8000` n'y désignerait rien, puisque l'interface Coolify
+écoute sur 8080 à l'intérieur du conteneur.
+
+Le script `/usr/local/sbin/eebc-docker-firewall.sh`, lancé par l'unité
+`eebc-docker-firewall.service` (`After=docker.service`, rejouée à chaque
+redémarrage de Docker), applique deux volets :
+
+| Ports | Règle |
+| --- | --- |
+| 8000, 6001, 6002, 8080 | fermés à Internet ; accès par tunnel SSH |
+| 80/tcp, 443/tcp, 443/udp | ouverts aux **seules** plages publiées par Cloudflare |
+
+Le `443/udp` compte : Traefik publie HTTP/3, et un filtrage limité à TCP
+laisserait le contournement ouvert en QUIC.
+
+Le script récupère les plages sur `cloudflare.com/ips-v4` et `ips-v6`, met le
+résultat en cache dans `/var/lib/eebc/`, et retombe sur une liste embarquée si
+le téléchargement échoue — au démarrage, avant que le réseau soit prêt. Les
+réseaux internes (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`) restent
+autorisés, sans quoi les healthchecks d'un conteneur appelant le site par l'IP
+du VPS seraient rejetés.
+
+Vérifier :
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}
+' https://eglise-ebc.org/healthz/ping/   # 200
+curl -sS --max-time 8 --resolve eglise-ebc.org:443:<IP_SERVEUR>      https://eglise-ebc.org/healthz/ping/                                        # doit expirer
+```
+
+Le port 22 n'est pas concerné : il est filtré par `ufw` dans la chaîne `INPUT`,
+donc aucun risque de perdre l'accès SSH en appliquant ce script.
+
+> **Avant de repasser le DNS en « DNS only » (nuage gris), lancer
+> `eebc-docker-firewall.sh off`.** Sinon le challenge HTTP-01 de Let's Encrypt,
+> qui arriverait alors en direct et non plus via Cloudflare, serait rejeté et le
+> renouvellement du certificat échouerait.
+
 ### Vérification avant d'aller plus loin
 
 Tant que le proxy Coolify n'écoute pas, Cloudflare renvoie **522** sur
@@ -486,9 +533,20 @@ Le mode `Flexible` provoquerait une boucle de redirection infinie : Cloudflare p
 à l'origine, Django verrait `X-Forwarded-Proto: http` et renverrait une redirection vers HTTPS,
 indéfiniment.
 
-Une fois le proxy rétabli, `TRUSTED_CLIENT_IP_HEADER=HTTP_CF_CONNECTING_IP` n'est fiable que si
-le VPS n'est pas joignable en direct : sans filtrage du port 443 sur les plages Cloudflare,
-l'en-tête est falsifiable et le rate limiting contournable.
+Une fois le proxy rétabli, l'IP cliente doit venir de `CF-Connecting-IP` : avec
+`TRUSTED_PROXY_IPS` seul, Django remonte `X-Forwarded-For` d'un cran et obtient l'IP du nœud
+Cloudflare, pas celle du visiteur. Le rate limiting compte alors tous les visiteurs ensemble et
+les journaux d'audit attribuent toutes les actions aux mêmes adresses.
+
+`docker-compose.coolify.yml` pose donc `TRUSTED_CLIENT_IP_HEADER=HTTP_CF_CONNECTING_IP` par
+défaut. Cet en-tête n'est digne de confiance **que** parce que l'origine n'est pas joignable en
+direct : le filtrage de 80 et 443 sur les plages Cloudflare est décrit en section 0 et n'est pas
+optionnel. Sans lui, n'importe qui atteint l'IP du VPS, se déclare l'adresse qu'il veut et
+contourne le rate limiting.
+
+`TRUSTED_PROXY_IPS` reste requis : il sert de repli quand l'en-tête est absent, par exemple pour
+un appel interne au réseau Docker. Un en-tête absent ou invalide retombe sur `REMOTE_ADDR`, donc
+la configuration ne casse rien si Cloudflare est retiré.
 
 ### Validation navigateur
 
