@@ -5,7 +5,6 @@ Utilise WeasyPrint pour générer des PDF conformes.
 """
 
 import io
-import os
 import logging
 import base64
 from decimal import Decimal
@@ -48,6 +47,7 @@ def build_tax_receipt_context(tax_receipt):
         'church_email': CHURCH_INFO['email'],
         'church_siret': CHURCH_INFO['siret'],
         'church_rna': CHURCH_INFO['rna'],
+        'church_city': CHURCH_INFO['city'],
         'amount_words': _amount_to_words(tax_receipt.total_amount),
     }
 
@@ -609,7 +609,7 @@ def _build_donation_receipt_context(online_donation, receipt_number, generated_b
         'church_address': CHURCH_INFO['address'],
         'church_contact_line': church_contact_line,
         'church_registration_line': church_registration_line,
-        'issue_city': os.environ.get('CHURCH_CITY', 'Cayenne'),
+        'issue_city': CHURCH_INFO['city'],
         'issue_date_long': _format_long_date_fr(issue_date),
         'donor_display_name': donor_name,
         'donor_address_line': _get_member_address_line(online_donation.member),
@@ -716,7 +716,7 @@ def generate_transaction_receipt_pdf(transaction):
         'church_address': CHURCH_INFO['address'],
         'church_contact_line': church_contact_line,
         'church_registration_line': church_registration_line,
-        'issue_city': os.environ.get('CHURCH_CITY', 'Cayenne'),
+        'issue_city': CHURCH_INFO['city'],
         'issue_date_long': _format_long_date_fr(issue_date),
         'donor_display_name': donor_name,
         'donor_address_line': donor_address_line,
@@ -783,7 +783,7 @@ def generate_campaign_donation_receipt_pdf(donation):
         'church_address': CHURCH_INFO['address'],
         'church_contact_line': church_contact_line,
         'church_registration_line': church_registration_line,
-        'issue_city': os.environ.get('CHURCH_CITY', 'Cayenne'),
+        'issue_city': CHURCH_INFO['city'],
         'issue_date_long': _format_long_date_fr(issue_date),
         'donor_display_name': donor_name,
         'donor_address_line': '',
@@ -856,7 +856,7 @@ def generate_manual_donation_receipt_pdf(donor_name, donor_address, donor_email,
         'church_address': CHURCH_INFO['address'],
         'church_contact_line': church_contact_line,
         'church_registration_line': church_registration_line,
-        'issue_city': os.environ.get('CHURCH_CITY', 'Cayenne'),
+        'issue_city': CHURCH_INFO['city'],
         'issue_date_long': _format_long_date_fr(issue_date),
         'donor_display_name': donor_name,
         'donor_address_line': donor_address,

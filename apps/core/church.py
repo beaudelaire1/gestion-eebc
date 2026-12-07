@@ -23,6 +23,7 @@ def _env(name, fallback=""):
 CHURCH_INFO = {
     'name': _env('CHURCH_NAME', "Église Évangélique Baptiste de Cabassou"),
     'address': _env('CHURCH_ADDRESS', "11 lot Calimbé 2, rte de Cabassou, 97300 Cayenne"),
+    'city': _env('CHURCH_CITY', "Cayenne"),
     'phone': _env('CHURCH_PHONE'),
     'email': _env('CHURCH_EMAIL', "contact@eglise-ebc.org"),
     'siret': _env('CHURCH_SIRET'),
