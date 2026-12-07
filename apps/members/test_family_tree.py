@@ -4,6 +4,7 @@ import pytest
 from django.urls import reverse
 
 from apps.core.models import Family, FamilyRelationship
+from apps.members import family_tree
 from apps.members.family_tree import build_family_tree
 from apps.members.models import Member
 from test_factories import UserFactory
@@ -83,7 +84,9 @@ def test_ascendants_are_grandparents_only_when_children_exist():
 
     tree = build_family_tree(family.members.all())
 
-    assert _labels(tree) == ['Parents', 'Enfants']
+    # La rangée du couple n'est pas celle des enfants : l'annoncer ainsi
+    # tromperait un lecteur d'écran, seul destinataire de ce titre.
+    assert _labels(tree) == ['Parents', 'Foyer']
     assert [m.tree_label for m in _level_members(tree, 'Parents')] == ['Parent']
     assert tree['children'] == []
 
@@ -100,7 +103,8 @@ def test_a_single_parent_leaves_no_hole_above_the_children():
     assert _labels(tree) == ['Parents', 'Enfants']
     assert _names(tree['couple']) == ['Marie']
     assert [m.tree_label for m in tree['couple']] == ['Mère']
-    assert len(tree['children']) == 2
+    # Sans date de naissance, la fratrie se range par prénom.
+    assert _names(tree['children']) == ['Anna', 'Luc']
 
 
 def test_siblings_stay_on_one_level():
@@ -111,7 +115,9 @@ def test_siblings_stay_on_one_level():
 
     tree = build_family_tree(family.members.all())
 
-    assert len(tree['children']) == 4
+    # Les quatre enfants, chacun une fois : un compte seul laisserait
+    # passer un doublon qui masque une absence.
+    assert sorted(_names(tree['children'])) == ['Anna', 'Eve', 'Luc', 'Paul']
     assert {m.tree_label for m in tree['children']} == {'Enfant'}
 
 
@@ -260,6 +266,75 @@ def test_a_circular_link_does_not_loop_forever():
 
     assert _names(tree['couple']) == ['Un']
     assert _names(tree['children']) == ['Deux']
+
+
+def test_a_bond_is_drawn_between_two_people_only():
+    """À trois, la rangée marierait des gens dont rien ne le dit."""
+    family = Family.objects.create(name='Trois ascendants')
+    _member(family, 'Jean', 'HEAD', 'M')
+    _member(family, 'Luc', 'CHILD', 'M')
+    for first in ('Pierre', 'Jeanne', 'Odette'):
+        _member(family, first, 'PARENT')
+
+    tree = build_family_tree(family.members.all())
+
+    groupe = _level(tree, 'Grands-parents')['groups'][0]
+    assert len(groupe['members']) == 3
+    assert groupe['bonded'] is False
+    assert _level(tree, 'Parents')['groups'][0]['bonded'] is False
+
+
+def test_a_relative_pulled_in_by_a_link_is_not_married_to_the_couple():
+    """Le frère du chef de famille se tient à côté, pas en couple avec lui."""
+    family = Family.objects.create(name='Frere du chef')
+    chef = _member(family, 'Jean', 'HEAD', 'M')
+    _member(family, 'Marie', 'SPOUSE', 'F')
+    _member(family, 'Luc', 'CHILD', 'M')
+    grand_pere = _member(family, 'Pierre', 'PARENT', 'M')
+    _parent_of(grand_pere, chef)
+    frere = Member.objects.create(
+        first_name='Fritz', last_name='FOYER', gender='M', status='actif',
+    )
+    _parent_of(grand_pere, frere)
+
+    groups = _level(build_family_tree(family.members.all()), 'Parents')['groups']
+
+    foyer = next(g for g in groups if _names(g['members']) == ['Jean', 'Marie'])
+    assert foyer['bonded'] is True
+    a_cote = next(g for g in groups if _names(g['members']) == ['Fritz'])
+    assert a_cote['bonded'] is False
+
+
+def test_a_member_lifted_into_a_generation_leaves_the_aside():
+    """Sinon la même personne est dessinée deux fois sur la page."""
+    family = Family.objects.create(name='Double affichage')
+    chef = _member(family, 'Jean', 'HEAD', 'M')
+    _member(family, 'Luc', 'CHILD', 'M')
+    sans_role = _member(family, 'Odette', 'OTHER', 'F')
+    _parent_of(sans_role, chef)
+
+    tree = build_family_tree(family.members.all())
+
+    assert _names(_level_members(tree, 'Grands-parents')) == ['Odette']
+    assert tree['others'] == []
+
+
+def test_a_single_relative_cannot_blow_past_the_member_cap(monkeypatch):
+    """Le plafond vaut aussi à l'intérieur d'une vague."""
+    monkeypatch.setattr(family_tree, 'MAX_TREE_MEMBERS', 4)
+    family = Family.objects.create(name='Tres relie')
+    chef = _member(family, 'Jean', 'HEAD', 'M')
+    for rang in range(10):
+        enfant = Member.objects.create(
+            first_name=f'Enfant{rang}', last_name='FOYER', status='actif',
+        )
+        _parent_of(chef, enfant)
+
+    tree = build_family_tree(family.members.all())
+
+    place = [m for level in tree['levels'] for m in _level(tree, level['label'])['groups'][0]['members']]
+    assert len(place) <= 4
+    assert len(_level_members(tree, 'Enfants')) == 3
 
 
 # ---------------------------------------------------------------------------
