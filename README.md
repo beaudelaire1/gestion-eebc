@@ -15,7 +15,7 @@ Plateforme de gestion complète pour l'Église Évangélique Baptiste de Cayenne
 | Email | Hostinger SMTP |
 | Messagerie | Meta WhatsApp Cloud API |
 | Tâches async | Celery + Redis |
-| Hébergement cible | OVH VPS + Coolify |
+| Hébergement cible | VPS netcup + Coolify |
 | Mobile | Flutter (iOS & Android) |
 
 ## Modules applicatifs (18 apps)
@@ -90,7 +90,7 @@ docs/                        # Documentation détaillée
 
 ## Déploiement
 
-- [DEPLOY_COOLIFY.md](DEPLOY_COOLIFY.md) — procédure cible OVH + Coolify
+- [DEPLOY_COOLIFY.md](DEPLOY_COOLIFY.md) — procédure cible netcup + Coolify
 - [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) — point d'entrée déploiement
 - [DEPLOY.md](DEPLOY.md) et `render.yaml` — ancienne infrastructure Render conservée temporairement pour rollback pendant la migration
 

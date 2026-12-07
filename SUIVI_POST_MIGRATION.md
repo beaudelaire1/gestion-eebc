@@ -1,32 +1,33 @@
-# Suivi post-migration — OVH + Coolify
+# Suivi post-migration — netcup + Coolify
 
-Dernière mise à jour : 1er septembre 2026
-Contexte : migration de Render vers OVH + Coolify terminée, ressources Render supprimées.
+Dernière mise à jour : 6 décembre 2026
+Contexte : production sur VPS netcup ARM64 + Coolify. Les hébergements Render puis OVH
+ont été abandonnés et ne constituent pas un repli.
 
 Cette liste recense ce qui reste ouvert après la migration. Elle ne remplace pas
 `PRODUCTION_CHECKLIST_COOLIFY.md`, qui décrit la recette d'un déploiement.
 
 ## 1. Continuité des données
 
-Les sauvegardes OVH couvrent la machine. Elles ne couvrent pas les mêmes pannes qu'une
+Les sauvegardes netcup couvrent la machine. Elles ne couvrent pas les mêmes pannes qu'une
 sauvegarde logique de la base :
 
-| Panne | Sauvegarde OVH | Dump PostgreSQL |
+| Panne | Sauvegarde netcup | Dump PostgreSQL |
 |---|---|---|
 | Disque ou VPS perdu | oui | non (si le dump est sur le VPS) |
 | Suppression accidentelle de quelques enregistrements | restauration de toute la machine | restauration ciblée |
 | Corruption logique détectée tardivement | selon la rétention | selon la rétention |
-| Perte du compte OVH ou incident régional | non | oui si copie hors fournisseur |
+| Perte du compte netcup ou incident régional | non | oui si copie hors fournisseur |
 
 Un instantané pris sur une base en fonctionnement est cohérent au niveau du crash, pas de la
 transaction : PostgreSQL rejoue son journal au démarrage et s'en sort presque toujours, mais ce
 n'est pas équivalent à un `pg_dump`.
 
-- [ ] noter la nature exacte de la sauvegarde OVH utilisée : snapshot manuel ou sauvegarde
+- [ ] noter la nature exacte de la sauvegarde netcup utilisée : snapshot manuel ou sauvegarde
       automatisée, fréquence, rétention ;
 - [ ] activer en complément la sauvegarde PostgreSQL de Coolify sur la ressource base de
       données (dump quotidien) ;
-- [ ] configurer la copie vers un stockage S3 compatible, hors du VPS et si possible hors OVH ;
+- [ ] configurer la copie vers un stockage S3 compatible, hors du VPS et si possible hors netcup ;
 - [ ] **restaurer une fois** dans une base isolée et vérifier les comptages : une sauvegarde
       jamais restaurée est une hypothèse, pas une sauvegarde ;
 - [ ] sortir du VPS ou supprimer `/root/render_eebc.dump` et `/root/coolify_avant_restore.dump`,

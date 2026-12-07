@@ -1,10 +1,10 @@
 # Guide de déploiement EEBC
 
-## Cible en cours : OVH + Coolify
+## Cible en cours : netcup + Coolify
 
 La procédure de migration et de production cible est maintenant décrite dans :
 
-- `DEPLOY_COOLIFY.md` : runbook OVH/Coolify ;
+- `DEPLOY_COOLIFY.md` : runbook netcup/Coolify ;
 - `PRODUCTION_CHECKLIST_COOLIFY.md` : preuves exigées avant validation ;
 - `Dockerfile` : image de production reproductible ;
 - `docker-compose.coolify.yml` : services applicatifs Coolify ;
@@ -17,6 +17,7 @@ La branche suivie par Coolify est `develop`. Pour chaque recette, noter le SHA e
 
 ## Historique
 
-La production a été migrée depuis Render vers OVH + Coolify le 1er septembre 2026,
-et les ressources Render ont été supprimées. Il n'existe plus de plateforme de
-repli : les sauvegardes PostgreSQL sont le seul filet de sécurité.
+La production a été migrée de Render vers OVH + Coolify le 1er septembre 2026,
+puis d'OVH vers un VPS netcup ARM64 + Coolify le 6 décembre 2026. Les ressources
+Render et OVH ne sont plus utilisées et ne constituent pas un repli : les
+sauvegardes PostgreSQL sont le seul filet de sécurité.

@@ -1,6 +1,6 @@
-# Checklist pré-production — OVH + Coolify
+# Checklist pré-production — netcup + Coolify
 
-Cette checklist exige des preuves observées sur l'environnement OVH/Coolify. Une configuration présente dans Git ne prouve pas qu'elle fonctionne en production.
+Cette checklist exige des preuves observées sur l'environnement netcup/Coolify. Une configuration présente dans Git ne prouve pas qu'elle fonctionne en production.
 
 ## Build
 
@@ -119,4 +119,4 @@ Cette checklist exige des preuves observées sur l'environnement OVH/Coolify. Un
 
 ## Verdict
 
-Le déploiement OVH/Coolify n'est **VALIDÉ** que lorsque les preuves runtime ci-dessus sont obtenues. La présence du Dockerfile, du Compose ou d'une checklist ne suffit pas à déclarer la production prête.
+Le déploiement netcup/Coolify n'est **VALIDÉ** que lorsque les preuves runtime ci-dessus sont obtenues. La présence du Dockerfile, du Compose ou d'une checklist ne suffit pas à déclarer la production prête.

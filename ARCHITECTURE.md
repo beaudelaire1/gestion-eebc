@@ -492,7 +492,7 @@ static/js/toasts.js           — Single source (no duplication)
 ### Infrastructure
 
 **Stack**
-- **Hosting** : VPS OVHcloud + Coolify (Django/Gunicorn + worker Celery)
+- **Hosting** : VPS netcup + Coolify (Django/Gunicorn + worker Celery)
 - **Data** : PostgreSQL et Redis comme ressources Coolify privées et séparées
 - **DNS** : CloudFlare
 - **Email** : Hostinger SMTP (outbound)

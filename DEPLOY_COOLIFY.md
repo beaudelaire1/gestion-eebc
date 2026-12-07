@@ -1,8 +1,68 @@
-# Déploiement EEBC — OVH + Coolify
+# Déploiement EEBC — netcup + Coolify
 
-Dernière mise à jour : 1er septembre 2026
+Dernière mise à jour : 6 décembre 2026
 Branche suivie : `develop`
 Révision de recette : noter le SHA du commit déployé avant chaque validation
+
+## 0. Serveur netcup et installation de Coolify
+
+### Machine cible
+
+| Élément | Valeur |
+|---|---|
+| Fournisseur | netcup (VPS) |
+| Architecture | **ARM64 / aarch64** |
+| CPU / RAM | 4 vCPU / 8 GiB |
+| Disque | 128 GiB |
+| IPv4 / IPv6 | voir la fiche netcup — ne pas écrire l'IP d'origine dans Git |
+
+L'adresse IPv4 est l'origine réelle derrière Cloudflare. Elle se conserve dans Coolify
+et dans le gestionnaire de secrets, pas dans le dépôt : un dépôt qui publie l'IP
+d'origine annule la protection apportée par le proxy Cloudflare.
+
+### Conséquences de l'architecture ARM64
+
+Coolify construit l'image sur le serveur lui-même : la construction est native
+aarch64, sans émulation QEMU et sans `--platform` à forcer dans le Compose.
+
+Les briques natives du projet publient toutes des wheels `manylinux` aarch64
+(`psycopg2-binary`, `numpy`, `pandas`, `Pillow`, `lxml`, `cryptography`, `nh3`,
+`cffi`), et `python:3.13.15-slim-bookworm` ainsi que les paquets système
+WeasyPrint existent en arm64. Aucune compilation depuis les sources n'est
+attendue.
+
+Avant d'ajouter une dépendance Python, vérifier qu'elle publie une wheel
+aarch64 : à défaut, la construction compile depuis les sources sur le VPS, ou
+échoue faute de chaîne de compilation dans l'image.
+
+### Préparation du serveur
+
+```bash
+apt-get update && apt-get upgrade -y
+timedatectl set-timezone America/Cayenne   # évite l'ajustement UTC de la section 12
+curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash
+```
+
+Le pare-feu netcup affiché dans le panneau ne contient aucune règle tant
+qu'aucune politique n'est créée : le filtrage réel est alors celui du système.
+Ouvrir strictement 22, 80 et 443, et ne pas exposer publiquement le port 8000 de
+l'interface Coolify.
+
+```bash
+ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw enable
+```
+
+### Vérification avant d'aller plus loin
+
+Tant que le proxy Coolify n'écoute pas, Cloudflare renvoie **522** sur
+`eglise-ebc.org` : l'edge est joignable mais l'origine ne répond pas. Vérifier
+depuis un poste externe :
+
+```bash
+curl -I http://<IP_SERVEUR>/        # doit répondre (404 Traefik accepté)
+```
+
+Ne basculer le DNS qu'après la section 14, pas avant.
 
 ## 1. Architecture cible
 
@@ -118,7 +178,7 @@ TRUSTED_PROXY_IPS=0.0.0.0/0
 TRUSTED_PROXY_IPS=::/0
 ```
 
-Pour identifier le subnet réellement utilisé par le proxy Docker/Coolify, inspecter les réseaux Docker du serveur OVH puis renseigner uniquement le réseau nécessaire. Ne pas recopier un CIDR d'exemple sans le vérifier sur le serveur.
+Pour identifier le subnet réellement utilisé par le proxy Docker/Coolify, inspecter les réseaux Docker du serveur netcup puis renseigner uniquement le réseau nécessaire. Ne pas recopier un CIDR d'exemple sans le vérifier sur le serveur.
 
 `GUNICORN_FORWARDED_ALLOW_IPS=*` est acceptable dans cette architecture parce que le port 8000 n'est pas publié sur l'hôte : Gunicorn n'est accessible que depuis le réseau Docker/proxy. La confiance dans l'adresse IP cliente reste, elle, contrôlée séparément par `TRUSTED_PROXY_IPS` dans Django.
 
@@ -133,7 +193,7 @@ CLOUDINARY_URL=cloudinary://API_KEY:API_SECRET@CLOUD_NAME
 
 Cette option minimise le changement pendant la migration d'hébergeur.
 
-### Option B — OVH Object Storage / S3 compatible
+### Option B — stockage S3 compatible
 
 ```text
 MEDIA_STORAGE_BACKEND=s3
@@ -221,7 +281,11 @@ Créer dans Coolify une Scheduled Task ciblant le conteneur `web` :
 Commande : python manage.py run_notifications --all
 ```
 
-Si le serveur OVH/Coolify reste en UTC :
+Le serveur netcup a été réglé sur `America/Cayenne` à l'installation : la planification
+correcte est donc `0 7 * * *`, et non la variante UTC ci-dessous. Celle-ci n'est conservée
+que pour un serveur reconstruit sans ce réglage.
+
+Si le serveur netcup/Coolify reste en UTC :
 
 ```text
 0 10 * * *
@@ -390,9 +454,12 @@ que le routage Traefik et l'application sont corrects.
 1. enregistrement `A` de l'apex et du `www` → IP du VPS ;
 2. statut proxy sur **DNS only** (nuage gris) le temps de l'émission du certificat : le proxy
    orange fait échouer le challenge HTTP-01 ;
-3. **supprimer tout enregistrement `AAAA` résiduel.** Le VPS n'ayant pas d'IPv6 configurée pour
-   cette application, un `AAAA` pointant vers l'ancien hébergeur enverrait les visiteurs IPv6 au
-   mauvais endroit, avec un site qui fonctionne pour les uns et pas pour les autres ;
+3. **traiter explicitement l'IPv6.** Le VPS netcup dispose d'un préfixe IPv6, mais un
+   enregistrement `AAAA` hérité de l'ancien hébergeur enverrait les visiteurs IPv6 au mauvais
+   endroit, avec un site qui fonctionne pour les uns et pas pour les autres. Deux choix
+   seulement : supprimer tout `AAAA`, ou le pointer vers l'IPv6 du VPS après avoir vérifié que
+   le proxy Coolify écoute bien en IPv6 (`ss -ltnp | grep ':443'`). Ne pas laisser d'`AAAA`
+   non vérifié ;
 4. vérifier la propagation :
 
 ```bash
@@ -441,7 +508,7 @@ Une fois la recette validée et la fenêtre de rollback écoulée :
 
 ## 18. Critère de validation
 
-OVH + Coolify est déclaré prêt uniquement lorsque :
+netcup + Coolify est déclaré prêt uniquement lorsque :
 
 1. l'image Docker se construit ;
 2. `migrate` réussit ;
