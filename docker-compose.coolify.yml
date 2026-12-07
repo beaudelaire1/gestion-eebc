@@ -38,6 +38,16 @@ x-app-environment: &app-environment
   HOSTINGER_EMAIL_HOST_PASSWORD: "${HOSTINGER_EMAIL_HOST_PASSWORD:-}"
   DEFAULT_FROM_EMAIL: "${DEFAULT_FROM_EMAIL:-EEBC <contact@eglise-ebc.org>}"
 
+  # Lues directement dans os.environ par apps/communication/models.py
+  # (get_smtp_connection, convention EMAIL_PASSWORD_<LOCALPART>). Sans elles
+  # aucune erreur ne remonte : chaque departement retombe silencieusement sur
+  # la boite contact@ avec un simple Reply-To, au lieu d'expedier depuis sa
+  # propre boite.
+  EMAIL_PASSWORD_CONTACT: "${EMAIL_PASSWORD_CONTACT:-}"
+  EMAIL_PASSWORD_COMMUNICATION: "${EMAIL_PASSWORD_COMMUNICATION:-}"
+  EMAIL_PASSWORD_SECRETARIAT: "${EMAIL_PASSWORD_SECRETARIAT:-}"
+  EMAIL_PASSWORD_MULTIMEDIA: "${EMAIL_PASSWORD_MULTIMEDIA:-}"
+
   # Identite de l'organisme imprimee sur les recus fiscaux et les recus de don.
   CHURCH_NAME: "${CHURCH_NAME:-}"
   CHURCH_ADDRESS: "${CHURCH_ADDRESS:-}"
