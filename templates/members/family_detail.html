@@ -14,6 +14,15 @@
        en poids et en dépendance que ce qu'ils apporteraient ici. L'arbre
        s'imprime, se met à l'échelle, et reste lisible sans JavaScript.
        ---------------------------------------------------------------- */
+    /* Le défilement porte sur le cadre, jamais sur l'arbre lui-même : un
+       arbre centré dans un conteneur qui défile voit sa partie gauche
+       devenir inatteignable. L'arbre prend donc la largeur de son contenu
+       (`max-content`) et c'est le cadre qui défile. */
+    .tree-scroll {
+        overflow-x: auto;
+        padding: 1.5rem .75rem .75rem;
+    }
+
     .tree {
         --tree-line: var(--border-color, #dbe0e6);
         --tree-gap: 2rem;
@@ -22,8 +31,9 @@
         flex-direction: column;
         align-items: center;
         gap: 0;
-        padding: 1.5rem .5rem .5rem;
-        overflow-x: auto;
+        width: max-content;
+        min-width: 100%;
+        margin-inline: auto;
     }
 
     .tree__generation {
@@ -48,11 +58,13 @@
        n'ont pas la même largeur — les noms diffèrent — et la barre tombait
        treize pixels trop court de chaque côté. Chaque enfant porte donc son
        propre segment, qui s'ajuste tout seul quelle que soit sa largeur. */
+    /* Pas de `flex-wrap` ici : la barre de fratrie et les descentes sont
+       dessinées sur chaque fiche, une seconde ligne les laisserait pendre
+       dans le vide. Trop large pour l'écran, l'arbre défile. */
     .tree__siblings {
         display: flex;
         justify-content: center;
         gap: var(--tree-sib-gap);
-        flex-wrap: wrap;
         position: relative;
     }
 
@@ -88,6 +100,58 @@
         height: var(--tree-gap);
         background: var(--tree-line);
         transform: translateX(-50%);
+    }
+
+    /* Les ascendants, en haut de l'arbre. Chaque groupe (un côté de la
+       famille) pose sa propre descente ; une barre les réunit, d'où part le
+       trait vers le couple. C'est la construction de la fratrie, retournée :
+       le segment est sous la fiche et non au-dessus. */
+    .tree__ascendants {
+        display: flex;
+        justify-content: center;
+        align-items: flex-end;
+        gap: var(--tree-sib-gap);
+    }
+
+    .tree__ascendant {
+        position: relative;
+        padding-bottom: var(--tree-gap);
+    }
+
+    .tree__ascendant::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: calc(var(--tree-sib-gap) / -2);
+        right: calc(var(--tree-sib-gap) / -2);
+        height: 2px;
+        background: var(--tree-line);
+    }
+
+    .tree__ascendant:first-child::after { left: 50%; }
+    .tree__ascendant:last-child::after { right: 50%; }
+
+    /* Un seul côté connu : rien à réunir, seule la descente reste. */
+    .tree__ascendant:only-child::after { content: none; }
+
+    .tree__ascendant::before {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 50%;
+        width: 2px;
+        height: var(--tree-gap);
+        background: var(--tree-line);
+        transform: translateX(-50%);
+    }
+
+    /* « Grands-parents de Marie » : dire de quel côté on est, puisque la
+       position seule ne le dit pas. */
+    .tree__group-caption {
+        font-size: .72rem;
+        color: var(--text-muted, #6b7280);
+        text-align: center;
+        margin-bottom: .5rem;
     }
 
     /* Le couple : deux fiches réunies par un trait, pas empilées. */
@@ -186,6 +250,25 @@
         margin-bottom: .75rem;
     }
 
+    @media (max-width: 575.98px) {
+        .tree {
+            --tree-gap: 1.5rem;
+            --tree-sib-gap: 1rem;
+        }
+
+        .tree-node {
+            min-width: 136px;
+            padding: .5rem .6rem;
+        }
+
+        .tree-node__avatar {
+            width: 30px;
+            height: 30px;
+        }
+
+        .tree__bond { width: 1.25rem; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
         .tree-node {
             transition: none;
@@ -203,7 +286,7 @@
 <div class="card mb-4">
     <div class="card-header d-flex justify-content-between align-items-center">
         <h5 class="card-title mb-0">
-            <i class="bi bi-diagram-3 me-2" aria-hidden="true"></i>Arbre du foyer
+            <i class="bi bi-diagram-3 me-2" aria-hidden="true"></i>Arbre généalogique
         </h5>
         <a href="{% url 'members:family_add_member' family.pk %}" class="btn btn-sm btn-outline-primary">
             <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Ajouter
@@ -214,37 +297,44 @@
             Chaque génération est annoncée pour un lecteur d'écran : le tracé
             n'existe qu'en CSS, il ne dit rien à qui ne le voit pas.
         {% endcomment %}
+        <div class="tree-scroll">
         <div class="tree">
 
-            {% if tree.parents %}
-            <h6 class="visually-hidden">Génération précédente</h6>
+            {% comment %}
+                Une rangée par génération, de la plus ancienne à la plus
+                jeune, sans nombre fixé d'avance : l'arbre affiche autant de
+                niveaux que la parenté en déclare. La première rangée replie
+                ses traits vers le bas, les suivantes les déploient depuis le
+                haut ; une rangée seule n'en dessine aucun.
+            {% endcomment %}
+            {% for level in tree.levels %}
+
+            {% comment %}
+                La première rangée descend déjà son propre trait jusqu'à la
+                barre ; au-delà, c'est ce segment qui relie deux rangées.
+            {% endcomment %}
+            {% if forloop.counter > 2 %}<div class="tree__link"></div>{% endif %}
+            <h6 class="visually-hidden">{{ level.label }}</h6>
+
+            {% if forloop.first and not forloop.last %}
+            <div class="tree__ascendants">
+                {% for group in level.groups %}
+                <div class="tree__ascendant">{% include "members/_tree_group.html" %}</div>
+                {% endfor %}
+            </div>
+            {% elif forloop.first %}
             <div class="tree__generation">
-                {% for m in tree.parents %}{% include "members/_tree_node.html" with member=m %}{% endfor %}
+                {% for group in level.groups %}{% include "members/_tree_group.html" %}{% endfor %}
             </div>
-            {% if tree.couple %}<div class="tree__link"></div>{% endif %}
-            {% endif %}
-
-            {% if tree.couple %}
-            <h6 class="visually-hidden">Foyer</h6>
-            <div class="tree__couple">
-                {% for m in tree.couple %}
-                {% if not forloop.first %}<div class="tree__bond" aria-hidden="true"></div>{% endif %}
-                {% include "members/_tree_node.html" with member=m %}
-                {% endfor %}
-            </div>
-            {% endif %}
-
-            {% if tree.children %}
-            {% if tree.couple %}<div class="tree__link"></div>{% endif %}
-            <h6 class="visually-hidden">Enfants</h6>
+            {% else %}
             <div class="tree__siblings">
-                {% for m in tree.children %}
-                <div class="tree__branch">
-                    {% include "members/_tree_node.html" with member=m %}
-                </div>
+                {% for group in level.groups %}
+                <div class="tree__branch">{% include "members/_tree_group.html" %}</div>
                 {% endfor %}
             </div>
             {% endif %}
+
+            {% endfor %}
 
             {% if tree.others %}
             <div class="tree__aside">
@@ -255,6 +345,7 @@
             </div>
             {% endif %}
 
+        </div>
         </div>
     </div>
 </div>

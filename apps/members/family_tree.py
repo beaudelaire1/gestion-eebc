@@ -1,0 +1,284 @@
+"""Construction de l'arbre généalogique affiché sur la fiche famille.
+
+L'arbre n'est pas limité à trois rangées. Il part du foyer, puis remonte et
+descend la parenté tant que des liens existent : arrière-grands-parents,
+petits-enfants, et au-delà. Deux sources, pas une :
+
+- `Member.family_role` situe les membres du foyer les uns par rapport aux
+  autres (PARENT, HEAD/SPOUSE, CHILD). C'est la donnée réellement renseignée
+  aujourd'hui, et elle suffit à dessiner trois générations.
+- `core.FamilyRelationship` décrit des liens de parenté précis entre deux
+  personnes, sans limite de profondeur et sans s'arrêter aux frontières du
+  foyer. Ces liens se saisissent dans l'admin Django ; chacun ajoute une
+  génération que l'arbre affiche aussitôt.
+
+Aucune migration n'est nécessaire : le schéma sait déjà dire « A est parent
+de B ». Ce qui manquait, c'était de le lire.
+"""
+
+from collections import defaultdict
+
+from django.db.models import Q
+
+from apps.core.models import FamilyRelationship
+
+from .models import Member
+
+# Garde-fou : une fiche famille reste une page, pas le graphe de l'assemblée.
+MAX_TREE_MEMBERS = 120
+
+# Le père à gauche, la mère à droite, puis les personnes sans genre renseigné.
+_GENDER_ORDER = {'M': 0, 'F': 1}
+
+_RELATION = FamilyRelationship.RelationType
+
+# Décalage de génération que chaque lien impose à `from_member` par rapport à
+# `to_member`. Les liens latéraux (fratrie, cousins, oncles) sont volontairement
+# absents : ils élargiraient l'arbre à toute la parentèle au lieu de l'allonger.
+_LEVEL_SHIFT = {
+    _RELATION.PARENT: -1,
+    _RELATION.CHILD: 1,
+    _RELATION.GRANDPARENT: -2,
+    _RELATION.GRANDCHILD: 2,
+    _RELATION.SPOUSE: 0,
+}
+
+# Génération de départ de chaque rôle du foyer. OTHER n'en a pas : une personne
+# dont on ignore la place ne doit pas être posée au hasard dans l'arbre.
+_ROLE_LEVEL = {
+    Member.FamilyRole.PARENT: -1,
+    Member.FamilyRole.HEAD: 0,
+    Member.FamilyRole.SPOUSE: 0,
+    Member.FamilyRole.CHILD: 1,
+}
+
+# Noms des générations, lus depuis celle des enfants du foyer (distance 0).
+_LEVEL_NAMES = {
+    -4: 'Arrière-arrière-grands-parents',
+    -3: 'Arrière-grands-parents',
+    -2: 'Grands-parents',
+    -1: 'Parents',
+    0: 'Enfants',
+    1: 'Petits-enfants',
+    2: 'Arrière-petits-enfants',
+}
+
+_PERSON_NAMES = {
+    -4: ('Arrière-arrière-grand-père', 'Arrière-arrière-grand-mère',
+         'Arrière-arrière-grand-parent'),
+    -3: ('Arrière-grand-père', 'Arrière-grand-mère', 'Arrière-grand-parent'),
+    -2: ('Grand-père', 'Grand-mère', 'Grand-parent'),
+    -1: ('Père', 'Mère', 'Parent'),
+    0: ('Enfant', 'Enfant', 'Enfant'),
+    1: ('Petit-fils', 'Petite-fille', 'Petit-enfant'),
+    2: ('Arrière-petit-fils', 'Arrière-petite-fille', 'Arrière-petit-enfant'),
+}
+
+
+def level_label(distance):
+    """Nom de la génération située à `distance` de celle des enfants."""
+    if distance in _LEVEL_NAMES:
+        return _LEVEL_NAMES[distance]
+    if distance < 0:
+        return f"Ascendants ({-distance} générations)"
+    return f"Descendants ({distance} générations)"
+
+
+def _person_label(member, distance, gendered):
+    """Ce que la personne est dans l'arbre, écrit sous son nom.
+
+    `family_role` dit le rôle administratif dans le foyer (« Chef de
+    famille ») ; l'arbre, lui, se lit en « Père », « Grand-mère ». Les noms
+    genrés n'ont de sens que par rapport à une génération d'enfants : sans
+    elle, on garde le terme neutre, et sans genre renseigné aussi — plutôt que
+    d'inventer un grand-père qui serait peut-être une grand-mère.
+    """
+    if distance == 0 and not gendered:
+        return member.get_family_role_display() or "Membre du foyer"
+    names = _PERSON_NAMES.get(distance)
+    if names is None:
+        side = 'Ascendant' if distance < 0 else 'Descendant'
+        return f"{side} ({abs(distance)} générations)"
+    male, female, neutral = names
+    if not gendered:
+        return neutral
+    return {'M': male, 'F': female}.get(member.gender) or neutral
+
+
+def _order_couple(members):
+    """Ordonne une rangée : père à gauche, mère à droite."""
+    return sorted(
+        members,
+        key=lambda m: (
+            _GENDER_ORDER.get(m.gender, 2),
+            0 if m.family_role == Member.FamilyRole.HEAD else 1,
+            m.last_name,
+            m.first_name,
+        ),
+    )
+
+
+def _order_siblings(members):
+    """La fratrie se lit de l'aîné au plus jeune ; sans date, par nom."""
+    return sorted(
+        members,
+        key=lambda m: (
+            m.date_of_birth is None, m.date_of_birth, m.last_name, m.first_name,
+        ),
+    )
+
+
+def _seed_from_household(members):
+    """Place les membres du foyer d'après leur rôle familial."""
+    levels, known, others = {}, {}, []
+    for member in members:
+        known[member.pk] = member
+        level = _ROLE_LEVEL.get(member.family_role)
+        if level is None:
+            others.append(member)
+        else:
+            levels[member.pk] = level
+
+    # Sans chef de famille désigné, un foyer n'afficherait que des enfants
+    # suspendus dans le vide : le premier membre non placé sert d'ancrage.
+    if not any(level == 0 for level in levels.values()) and others:
+        anchor = others.pop(0)
+        levels[anchor.pk] = 0
+    return levels, known, others
+
+
+def _expand_through_relationships(levels, known):
+    """Remonte et descend la parenté, génération par génération.
+
+    Chaque vague interroge les liens qui touchent les personnes découvertes à
+    la vague précédente : l'arbre s'allonge tant qu'il y a des liens, et
+    s'arrête de lui-même quand il n'y en a plus.
+    """
+    parent_links = set()
+    frontier = set(levels)
+    while frontier and len(levels) < MAX_TREE_MEMBERS:
+        links = FamilyRelationship.objects.filter(
+            Q(from_member_id__in=frontier) | Q(to_member_id__in=frontier),
+            relationship_type__in=list(_LEVEL_SHIFT),
+        ).values_list('from_member_id', 'to_member_id', 'relationship_type')
+
+        discovered = {}
+        for from_id, to_id, kind in links:
+            shift = _LEVEL_SHIFT[kind]
+            if kind == _RELATION.PARENT:
+                parent_links.add((from_id, to_id))
+            elif kind == _RELATION.CHILD:
+                parent_links.add((to_id, from_id))
+            if from_id in levels and to_id not in levels:
+                discovered[to_id] = levels[from_id] - shift
+            elif to_id in levels and from_id not in levels:
+                discovered[from_id] = levels[to_id] + shift
+
+        if not discovered:
+            break
+        levels.update(discovered)
+        frontier = set(discovered)
+
+    missing = set(levels) - set(known)
+    if missing:
+        known.update({m.pk: m for m in Member.objects.filter(pk__in=missing)})
+    return parent_links
+
+
+def _ascendant_groups(members, below, parent_links, label):
+    """Groupe des ascendants par côté : chacun au-dessus de son enfant."""
+    anchors = {}
+    for member in members:
+        for child in below:
+            if (member.pk, child.pk) in parent_links:
+                anchors[member.pk] = child.pk
+                break
+
+    if not anchors:
+        # Aucun lien saisi : un seul groupe, ce qui reste exact — on n'affiche
+        # pas un côté de la famille qu'on ignore.
+        return [{'key': 'tous', 'caption': '', 'bonded': True,
+                 'members': _order_couple(members)}]
+
+    groups = []
+    for child in below:
+        branch = [m for m in members if anchors.get(m.pk) == child.pk]
+        if branch:
+            groups.append({
+                'key': f'cote-{child.pk}',
+                'caption': f"{label} de {child.first_name}",
+                'bonded': True,
+                'members': _order_couple(branch),
+            })
+    unknown = [m for m in members if m.pk not in anchors]
+    if unknown:
+        groups.append({'key': 'cote-inconnu', 'caption': 'Côté non précisé',
+                       'bonded': True, 'members': _order_couple(unknown)})
+    return groups
+
+
+def _build_level(level, by_level, order, parent_links, gendered):
+    """Compose une rangée de l'arbre : son nom et ses groupes."""
+    distance = level - (1 if gendered else 0)
+    label = level_label(distance)
+    members = by_level[level]
+    for member in members:
+        member.tree_label = _person_label(member, distance, gendered)
+
+    if level < 0:
+        below = next((by_level[n] for n in order if n > level), [])
+        groups = _ascendant_groups(members, below, parent_links, label)
+    elif level == 0:
+        groups = [{'key': 'foyer', 'caption': '', 'bonded': True,
+                   'members': members}]
+    else:
+        # Une fratrie n'est pas un couple : chaque personne porte sa branche.
+        groups = [{'key': f'p{m.pk}', 'caption': '', 'bonded': False,
+                   'members': [m]} for m in members]
+
+    return {'key': f'gen{level}', 'label': label, 'groups': groups}
+
+
+def build_family_tree(members):
+    """Range les membres par génération, de la plus ancienne à la plus jeune.
+
+    Les rangées vides n'existent pas : un foyer sans grands-parents connus
+    commence aux parents, sans trou ni trait pendant.
+    """
+    levels, known, others = _seed_from_household(members)
+    parent_links = _expand_through_relationships(levels, known)
+
+    by_level = defaultdict(list)
+    for member_id, level in levels.items():
+        member = known.get(member_id)
+        if member is not None:
+            by_level[level].append(member)
+
+    order = sorted(by_level)
+    # Chaque rangée est ordonnée une fois pour toutes : les groupes d'une
+    # génération suivent l'ordre de celle du dessous, sans quoi les
+    # grands-parents maternels se retrouvent au-dessus du père.
+    for level in order:
+        by_level[level] = (
+            _order_couple(by_level[level]) if level <= 0
+            else _order_siblings(by_level[level])
+        )
+
+    # Les noms genrés (« Père », « Grand-mère ») se lisent depuis la
+    # génération des enfants : sans descendance affichée, ils n'ont pas de
+    # point de référence.
+    gendered = any(level >= 1 for level in order)
+
+    for member in others:
+        member.tree_label = member.get_family_role_display() or "Membre du foyer"
+
+    return {
+        'levels': [
+            _build_level(level, by_level, order, parent_links, gendered)
+            for level in order
+        ],
+        'couple': by_level.get(0, []),
+        'children': by_level.get(1, []),
+        'others': others,
+        'has_any': bool(order or others),
+    }
