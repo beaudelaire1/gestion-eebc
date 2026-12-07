@@ -1,0 +1,14 @@
+{% comment %}
+    Un groupe d'une rangée de l'arbre : un couple relié par un trait, ou une
+    personne seule. La légende dit de quel côté de la famille on se trouve,
+    puisque la seule position ne le dit pas.
+{% endcomment %}
+{% if group.caption %}
+<div class="tree__group-caption">{{ group.caption }}</div>
+{% endif %}
+<div class="tree__couple">
+    {% for m in group.members %}
+    {% if not forloop.first and group.bonded %}<div class="tree__bond" aria-hidden="true"></div>{% endif %}
+    {% include "members/_tree_node.html" with member=m %}
+    {% endfor %}
+</div>
