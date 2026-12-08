@@ -91,20 +91,26 @@ app.conf.beat_schedule = {
     },
     
     # =========================================================================
-    # BACKUP AUTOMATIQUE
+    # SAUVEGARDE DE LA BASE : VOLONTAIREMENT ABSENTE DE CE SCHEDULE
     # =========================================================================
-    
-    # Sauvegarde quotidienne de la base de données à 2h du matin
-    'daily-database-backup': {
-        'task': 'apps.core.tasks.backup_database_task',
-        'schedule': crontab(hour=2, minute=0),
-    },
-    
-    # Nettoyage du répertoire de sauvegarde chaque dimanche à 1h
-    'cleanup-backup-directory': {
-        'task': 'apps.core.tasks.cleanup_backup_directory',
-        'schedule': crontab(hour=1, minute=0, day_of_week=0),
-    },
+    #
+    # Les entrées historiques 'daily-database-backup' (apps.core.tasks.
+    # backup_database_task) et 'cleanup-backup-directory' ont été retirées : en
+    # production Coolify elles ne sauvegardaient rien d'exploitable.
+    #
+    # 1. Elles écrivaient le dump dans BASE_DIR/backups, c'est-à-dire dans la
+    #    couche inscriptible du conteneur applicatif. docker-compose.coolify.yml
+    #    ne déclare aucun volume : le fichier disparaît à chaque redéploiement,
+    #    et il vit de toute façon sur le même VPS que la base.
+    # 2. Le Dockerfile n'installe pas postgresql-client : `pg_dump` est absent de
+    #    l'image, donc la tâche échouait avant même d'écrire un octet.
+    #
+    # La sauvegarde de production est assurée par les sauvegardes moteur de
+    # Coolify (ressource PostgreSQL), hors du cycle de vie de l'application.
+    # Voir docs/SAUVEGARDE_RESTAURATION.md.
+    #
+    # Ne pas réintroduire ici de tâche de sauvegarde : une sauvegarde pilotée par
+    # l'application ne survit pas à l'application.
 }
 
 app.conf.timezone = 'America/Cayenne'

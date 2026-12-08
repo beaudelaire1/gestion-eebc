@@ -91,13 +91,26 @@ poste externe**, pas depuis le VPS.
 
 ## Sauvegardes
 
+Procédure : [docs/SAUVEGARDE_RESTAURATION.md](docs/SAUVEGARDE_RESTAURATION.md).
+
 - [ ] sauvegarde PostgreSQL moteur configurée dans Coolify.
+- [ ] `Specific databases` renseigné avec le nom réel de la base applicative
+      (`postgres`), vérifié par `psql -lAt` et non supposé.
 - [ ] copie S3 hors serveur activée.
 - [ ] rétention locale définie.
-- [ ] rétention distante définie.
+- [ ] rétention distante définie, supérieure à la locale.
 - [ ] Backup Now crée un fichier non vide.
-- [ ] restauration testée dans une base isolée.
-- [ ] application testée contre la base restaurée.
+- [ ] copie chiffrée hors site planifiée (`deploy/backup_encrypt_upload.sh`), et
+      son code de retour surveillé.
+- [ ] passphrase de chiffrement conservée hors du VPS et hors du bucket, accès
+      vérifié par une deuxième personne.
+- [ ] restauration testée dans une base jetable
+      (`deploy/restore_postgres_check.sh`), pas avec `Import backup`.
+- [ ] application testée contre la base restaurée (`migrate --check` + `check`).
+- [ ] date du dernier test de restauration notée dans
+      `docs/SAUVEGARDE_RESTAURATION.md` § 8.
+- [ ] décision prise et écrite sur la sauvegarde des **médias**, non couverte
+      par les sauvegardes PostgreSQL.
 
 ## Parcours critiques
 

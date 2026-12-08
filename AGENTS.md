@@ -6,6 +6,7 @@ Travailler dans ce dépôt EEBC avec des changements ciblés, vérifiables et co
 ## Lire D'abord
 - Vue d'ensemble : [README.md](README.md), [LIRE_DABORD.md](LIRE_DABORD.md), [ARCHITECTURE.md](ARCHITECTURE.md).
 - Déploiement cible : [DEPLOY_COOLIFY.md](DEPLOY_COOLIFY.md), [PRODUCTION_CHECKLIST_COOLIFY.md](PRODUCTION_CHECKLIST_COOLIFY.md), [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md), [Dockerfile](Dockerfile), [docker-compose.coolify.yml](docker-compose.coolify.yml).
+- Sauvegarde et restauration PostgreSQL : [docs/SAUVEGARDE_RESTAURATION.md](docs/SAUVEGARDE_RESTAURATION.md).
 - Rollback Render pendant migration : [DEPLOY.md](DEPLOY.md), [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md), [render.yaml](render.yaml).
 - API et mobile : [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md), [eebc_mobile/README.md](eebc_mobile/README.md), [eebc_mobile/docs/PUBLIC_FEATURES.md](eebc_mobile/docs/PUBLIC_FEATURES.md).
 - Audit Atlas Prime : [.skill/AGENTS.md](.skill/AGENTS.md), [.skill/.gemini/context/audit-checklist.md](.skill/.gemini/context/audit-checklist.md), [.skill/.codex/skills/atlas-prime/references/security-checklist.md](.skill/.codex/skills/atlas-prime/references/security-checklist.md), [.skill/.codex/skills/atlas-prime/templates/audit-report.md](.skill/.codex/skills/atlas-prime/templates/audit-report.md).
@@ -36,7 +37,8 @@ Travailler dans ce dépôt EEBC avec des changements ciblés, vérifiables et co
 - En test, Celery est eager, l'email est en mémoire et le stockage média est temporaire; cela ne prouve pas le comportement Redis, SMTP, Cloudinary/S3 ou Coolify.
 - Les fichiers Firebase mobiles (`google-services.json`, `GoogleService-Info.plist`) ne sont pas dans le dépôt et ne doivent pas être ajoutés.
 - Ne pas réintroduire une dépendance Render dans `settings.prod`, `start.sh` ou la configuration média ; les fichiers Render sont conservés uniquement pour rollback pendant la migration.
-- Ne pas activer Celery Beat en production Coolify tant que l'ensemble du schedule historique n'a pas été revu, notamment les tâches de backup local.
+- Ne pas activer Celery Beat en production Coolify tant que l'ensemble du schedule historique n'a pas été revu. La partie sauvegarde est revue : les tâches de backup local ont été retirées du schedule et la sauvegarde de production passe par Coolify ([docs/SAUVEGARDE_RESTAURATION.md](docs/SAUVEGARDE_RESTAURATION.md)). Les autres tâches historiques (notifications, reçus fiscaux, nettoyage de logs) ne sont pas revues : l'interdiction reste valable pour elles.
+- Ne pas remettre de sauvegarde de base pilotée par l'application (tâche Celery, commande planifiée) : elle écrit dans le conteneur applicatif, qui n'a pas de volume, et ne survit pas au redéploiement.
 
 ## Audit
 - Commencer par définir le périmètre, les données sensibles, les acteurs/roles et les chemins d'entrée (`urls.py`, vues, formulaires, serializers, templates, tasks, webhooks).

@@ -350,15 +350,24 @@ Vérifier le timezone réel du serveur avant d'enregistrer la tâche, puis utili
 
 ## 13. Sauvegardes PostgreSQL
 
+**Procédure complète : [docs/SAUVEGARDE_RESTAURATION.md](docs/SAUVEGARDE_RESTAURATION.md).**
+Cette section n'en garde que les décisions.
+
 Utiliser les sauvegardes moteur PostgreSQL de Coolify, pas une archive du volume Docker et pas la commande historique `backup_db` comme unique sauvegarde.
 
-Configuration minimale recommandée :
+Configuration retenue :
 
-- dump PostgreSQL quotidien ;
-- rétention locale courte ;
+- dump PostgreSQL quotidien planifié sur la ressource PostgreSQL ;
+- **Specific databases** → `postgres` : la base applicative porte ce nom (§ 15), et un dump de base unique est au format `custom`, donc restaurable dans une base jetable ;
+- rétention locale courte (7 jours, plafond 5 Go) ;
 - copie vers un stockage S3 compatible hors du VPS ;
-- rétention distante supérieure à la rétention locale ;
-- test de restauration dans une base isolée avant validation de production.
+- rétention distante supérieure à la rétention locale (30 jours côté Coolify, 90 jours pour la copie chiffrée) ;
+- copie chiffrée hors site par `deploy/backup_encrypt_upload.sh` en cron root : **les sauvegardes Coolify ne sont pas chiffrées côté client**, et la base contient des données de mineurs ;
+- test de restauration dans une base jetable par `deploy/restore_postgres_check.sh` avant validation de production.
+
+Ne pas vérifier une sauvegarde avec « Import backup » de Coolify : l'import restaure dans la base ouverte et peut écraser les données. La vérification passe par `deploy/restore_postgres_check.sh`, qui restaure dans une base jetable puis la supprime.
+
+Les tâches de sauvegarde historiques ont été retirées du schedule Celery : elles écrivaient dans le conteneur applicatif, qui n'a pas de volume, et `pg_dump` est absent de l'image. Voir le commentaire dans `gestion_eebc/celery.py`.
 
 Une sauvegarde réussie sans test de restauration ne constitue pas une preuve de récupérabilité.
 
