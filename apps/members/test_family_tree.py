@@ -26,6 +26,13 @@ def _parent_of(parent, child):
     )
 
 
+def _spouse_of(one, other):
+    return FamilyRelationship.objects.create(
+        from_member=one, to_member=other,
+        relationship_type=FamilyRelationship.RelationType.SPOUSE,
+    )
+
+
 def _labels(tree):
     """Le nom de chaque rangée, de la plus ancienne à la plus jeune."""
     return [level['label'] for level in tree['levels']]
@@ -37,6 +44,10 @@ def _level(tree, label):
 
 def _level_members(tree, label):
     return [m for group in _level(tree, label)['groups'] for m in group['members']]
+
+
+def _captions(tree):
+    return [g['caption'] for lv in tree['levels'] for g in lv['groups']]
 
 
 def _names(members):
@@ -335,6 +346,93 @@ def test_a_single_relative_cannot_blow_past_the_member_cap(monkeypatch):
     place = [m for level in tree['levels'] for m in _level(tree, level['label'])['groups'][0]['members']]
     assert len(place) <= 4
     assert len(_level_members(tree, 'Enfants')) == 3
+
+
+def _four_generations_inside_the_household():
+    """Quatre générations dont l'aïeul est rattaché au foyer.
+
+    `Member.FamilyRole` n'a pas de terme pour un arrière-grand-parent : le
+    secrétariat n'a d'autre choix que « Parent » pour les deux ascendants.
+    """
+    family = Family.objects.create(name='Aieul au foyer')
+    aieul = _member(family, 'Theophile', 'PARENT', 'M')
+    grand_pere = _member(family, 'Gabriel', 'PARENT', 'M')
+    chef = _member(family, 'Jonas', 'HEAD', 'M')
+    mere = _member(family, 'Sarah', 'SPOUSE', 'F')
+    enfant = _member(family, 'Noe', 'CHILD', 'M')
+    _parent_of(aieul, grand_pere)
+    _parent_of(grand_pere, chef)
+    _parent_of(chef, enfant)
+    _parent_of(mere, enfant)
+    _spouse_of(chef, mere)
+    return family, aieul
+
+
+def test_a_forebear_of_the_household_is_not_flattened_onto_their_child():
+    """Le lien de parenté a le dernier mot sur le rôle du foyer.
+
+    Sans cela, Theophile reste collé à la rangée de Gabriel alors que le
+    lien dit qu'il est au-dessus — et il ouvre un « Côté non précisé » à
+    côté des vrais grands-parents, faute d'enfant à sa hauteur.
+    """
+    family, _ = _four_generations_inside_the_household()
+
+    tree = build_family_tree(family.members.all())
+
+    assert _labels(tree) == [
+        'Arrière-grands-parents', 'Grands-parents', 'Parents', 'Enfants',
+    ]
+    assert _names(_level_members(tree, 'Arrière-grands-parents')) == ['Theophile']
+    assert _names(_level_members(tree, 'Grands-parents')) == ['Gabriel']
+    assert 'Côté non précisé' not in _captions(tree)
+
+
+def test_a_forebear_lifted_by_a_link_takes_their_spouse_along():
+    """Corriger le père sans la mère couperait le couple en deux rangées."""
+    family, aieul = _four_generations_inside_the_household()
+    aieule = _member(family, 'Victoire', 'PARENT', 'F')
+    _spouse_of(aieul, aieule)
+
+    tree = build_family_tree(family.members.all())
+
+    groupes = _level(tree, 'Arrière-grands-parents')['groups']
+    assert len(groupes) == 1
+    # Victoire n'a aucun lien de parenté saisi : elle suit tout de même son
+    # conjoint, de son côté, plutôt que de rester une génération plus bas.
+    assert _names(groupes[0]['members']) == ['Theophile', 'Victoire']
+    assert groupes[0]['bonded'] is True
+    assert groupes[0]['caption'] == 'Arrière-grands-parents de Gabriel'
+
+
+def test_a_household_role_still_places_a_forebear_without_any_link():
+    """Sans lien saisi, le rôle du foyer reste la seule source."""
+    family = Family.objects.create(name='Sans lien')
+    _member(family, 'Theophile', 'PARENT', 'M')
+    _member(family, 'Gabriel', 'PARENT', 'M')
+    _member(family, 'Jonas', 'HEAD', 'M')
+    _member(family, 'Noe', 'CHILD', 'M')
+
+    tree = build_family_tree(family.members.all())
+
+    assert _labels(tree) == ['Grands-parents', 'Parents', 'Enfants']
+    assert _names(_level_members(tree, 'Grands-parents')) == [
+        'Gabriel', 'Theophile',
+    ]
+
+
+def test_the_side_caption_elides_before_a_vowel():
+    """« Grands-parents d'Esther », pas « de Esther »."""
+    family = Family.objects.create(name='Elision')
+    mere = _member(family, 'Esther', 'HEAD', 'F')
+    _member(family, 'Luc', 'CHILD', 'M')
+    grand_pere = _member(family, 'Pierre', 'PARENT', 'M')
+    _parent_of(grand_pere, mere)
+
+    tree = build_family_tree(family.members.all())
+
+    assert _level(tree, 'Grands-parents')['groups'][0]['caption'] == (
+        "Grands-parents d'Esther"
+    )
 
 
 # ---------------------------------------------------------------------------
