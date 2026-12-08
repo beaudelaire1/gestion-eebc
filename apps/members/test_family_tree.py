@@ -435,6 +435,91 @@ def test_the_side_caption_elides_before_a_vowel():
     )
 
 
+def test_a_grandparent_link_counts_for_two_generations():
+    """Un lien de grand-parent vaut deux rangées, pas une.
+
+    Les deux personnes appartiennent au foyer, donc aucune n'est
+    « découverte » par l'expansion : c'est au réglage des générations de
+    tenir compte de l'écart que le lien déclare.
+    """
+    family = Family.objects.create(name='Lien grand-parent')
+    chef = _member(family, 'Jonas', 'HEAD', 'M')
+    _member(family, 'Noe', 'CHILD', 'M')
+    aieul = _member(family, 'Theophile', 'PARENT', 'M')
+    FamilyRelationship.objects.create(
+        from_member=aieul, to_member=chef,
+        relationship_type=FamilyRelationship.RelationType.GRANDPARENT,
+    )
+
+    tree = build_family_tree(family.members.all())
+
+    # La rangée des grands-parents n'existe pas : personne n'y est, et une
+    # rangée vide ne se dessine pas.
+    assert _labels(tree) == ['Arrière-grands-parents', 'Parents', 'Enfants']
+    assert _names(_level_members(tree, 'Arrière-grands-parents')) == ['Theophile']
+
+
+def test_a_spouse_link_contradicted_by_parentage_is_ignored():
+    """Marié et parent de la même personne : la parenté garde la main.
+
+    Les deux contraintes s'excluent — l'une veut la même rangée, l'autre une
+    rangée d'écart — et se feraient descendre l'une l'autre sans fin, jusqu'à
+    vider la rangée du foyer.
+    """
+    family = Family.objects.create(name='Saisie contradictoire')
+    chef = _member(family, 'Jonas', 'HEAD', 'M')
+    enfant = _member(family, 'Noe', 'CHILD', 'M')
+    _parent_of(chef, enfant)
+    # Le couple (from, to) est unique en base : le lien contradictoire se
+    # saisit donc dans l'autre sens, ce qui ne change rien à la contradiction.
+    _spouse_of(enfant, chef)
+
+    tree = build_family_tree(family.members.all())
+
+    assert _names(tree['couple']) == ['Jonas']
+    assert _names(tree['children']) == ['Noe']
+
+
+def test_an_ascendant_married_on_two_sides_keeps_no_side():
+    """Deux conjoints de côtés différents ne tranchent rien."""
+    family = Family.objects.create(name='Marie des deux cotes')
+    pere = _member(family, 'Jonas', 'HEAD', 'M')
+    mere = _member(family, 'Sarah', 'SPOUSE', 'F')
+    _member(family, 'Noe', 'CHILD', 'M')
+    paternel = _member(family, 'Gabriel', 'PARENT', 'M')
+    maternel = _member(family, 'Ruth', 'PARENT', 'F')
+    ambigue = _member(family, 'Odette', 'PARENT', 'F')
+    _parent_of(paternel, pere)
+    _parent_of(maternel, mere)
+    _spouse_of(ambigue, paternel)
+    _spouse_of(ambigue, maternel)
+
+    tree = build_family_tree(family.members.all())
+
+    sans_cote = next(
+        g for g in _level(tree, 'Grands-parents')['groups']
+        if g['caption'] == 'Côté non précisé'
+    )
+    assert _names(sans_cote['members']) == ['Odette']
+
+
+def test_a_deep_lineage_does_not_exhaust_the_stack():
+    """Le parcours est itératif : rien ne borne la taille d'un foyer.
+
+    Le plafond `MAX_TREE_MEMBERS` ne protège que l'expansion par les liens ;
+    les membres du foyer, eux, sont tous placés. Une lignée profonde ne doit
+    donc pas rendre un 500 sur la fiche famille.
+    """
+    depth = 5000
+    levels = {rang: 0 for rang in range(depth)}
+    ascendance = {rang: [(rang + 1, 1)] for rang in range(depth - 1)}
+
+    family_tree._lift_above_descendants(levels, ascendance)
+
+    assert levels[depth - 1] == 0
+    assert levels[0] == -(depth - 1)
+
+
 # ---------------------------------------------------------------------------
 # Accès : l'arbre ne doit pas ouvrir les données familiales plus largement
 # que la fiche famille elle-même.

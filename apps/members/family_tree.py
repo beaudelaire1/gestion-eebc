@@ -44,8 +44,10 @@ _GENDER_ORDER = {"M": 0, "F": 1}
 # plus mal qu'un « de » de trop.
 _ELIDED_BEFORE = "aeiouàâäéèêëîïôöùûü"
 
-# Les liens relevés, passés ensemble plutôt qu'un par un.
-_Links = namedtuple("_Links", "parent spouse")
+# Les liens relevés, passés ensemble plutôt qu'un par un. `parent` ne retient
+# que la parenté directe, seule à désigner un côté de la famille ; `ancestry`
+# porte en plus l'écart de générations, qu'un lien de grand-parent fixe à deux.
+_Links = namedtuple("_Links", "parent spouse ancestry")
 
 _RELATION = FamilyRelationship.RelationType
 
@@ -70,6 +72,17 @@ _ROLE_LEVEL = {
 }
 
 _COUPLE_ROLES = (Member.FamilyRole.HEAD, Member.FamilyRole.SPOUSE)
+
+# Combien de rangées un lien d'ascendance impose entre les deux personnes.
+_ANCESTRY_GAP = {
+    _RELATION.PARENT: 1,
+    _RELATION.CHILD: 1,
+    _RELATION.GRANDPARENT: 2,
+    _RELATION.GRANDCHILD: 2,
+}
+
+# Liens qui se lisent du plus jeune vers le plus ancien.
+_UPWARD = (_RELATION.CHILD, _RELATION.GRANDCHILD)
 
 # Noms des générations, lus depuis celle des enfants du foyer (distance 0).
 _LEVEL_NAMES = {
@@ -191,12 +204,14 @@ def _scan_wave(rows, levels, links):
     discovered = {}
     for from_id, to_id, kind in rows:
         shift = _LEVEL_SHIFT[kind]
-        if kind == _RELATION.PARENT:
-            links.parent.add((from_id, to_id))
-        elif kind == _RELATION.CHILD:
-            links.parent.add((to_id, from_id))
-        elif kind == _RELATION.SPOUSE:
+        gap = _ANCESTRY_GAP.get(kind)
+        if gap is None:
             links.spouse.add((from_id, to_id))
+        else:
+            older, younger = (to_id, from_id) if kind in _UPWARD else (from_id, to_id)
+            links.ancestry.add((older, younger, gap))
+            if gap == 1:
+                links.parent.add((older, younger))
         # Deux liens peuvent prétendre à des générations différentes pour la
         # même personne : on garde le premier dans un ordre stable, pour que
         # deux affichages de la page se ressemblent.
@@ -214,7 +229,7 @@ def _expand_through_relationships(levels, known):
     la vague précédente : l'arbre s'allonge tant qu'il y a des liens, et
     s'arrête de lui-même quand il n'y en a plus.
     """
-    links = _Links(parent=set(), spouse=set())
+    links = _Links(parent=set(), spouse=set(), ancestry=set())
     frontier = set(levels)
     while frontier and len(levels) < MAX_TREE_MEMBERS:
         rows = (
@@ -257,20 +272,32 @@ def _reaches(start, target, children):
     return False
 
 
-def _lift_above_children(levels, acyclic):
-    """Remonte chaque ascendant au-dessus du plus haut de ses enfants."""
+def _lift_above_descendants(levels, acyclic):
+    """Remonte chaque ascendant au-dessus de toute sa descendance.
+
+    Le parcours est itératif à dessein : une lignée profonde ne doit pas
+    épuiser la pile de Python et rendre un 500 sur la fiche famille, et rien
+    ne borne le nombre de membres qu'un foyer peut compter.
+    """
     settled = {}
-
-    def settle(member_id):
-        if member_id not in settled:
+    for start in sorted(levels):
+        stack = [(start, False)]
+        while stack:
+            member_id, ready = stack.pop()
+            if member_id in settled:
+                continue
+            if not ready:
+                stack.append((member_id, True))
+                stack.extend(
+                    (younger_id, False)
+                    for younger_id, _ in acyclic.get(member_id, ())
+                    if younger_id not in settled
+                )
+                continue
             level = levels[member_id]
-            for child_id in acyclic.get(member_id, ()):
-                level = min(level, settle(child_id) - 1)
+            for younger_id, gap in acyclic.get(member_id, ()):
+                level = min(level, settled[younger_id] - gap)
             settled[member_id] = level
-        return settled[member_id]
-
-    for member_id in sorted(levels):
-        settle(member_id)
     levels.update(settled)
 
 
@@ -288,27 +315,42 @@ def _settle_generations(levels, links):
     Les corrections ne font que remonter : la boucle décroît donc toujours et
     s'arrête d'elle-même. Le plafond d'itérations n'est qu'un garde-fou.
     """
-    children = defaultdict(list)
-    for parent_id, child_id in sorted(links.parent):
-        if parent_id != child_id and parent_id in levels and child_id in levels:
-            children[parent_id].append(child_id)
-
-    # Une parenté qui boucle ne décrit aucune génération : on écarte les liens
-    # du cycle plutôt que d'empiler des ascendants imaginaires.
-    acyclic = {
-        parent_id: [
-            child_id for child_id in kids if not _reaches(child_id, parent_id, children)
-        ]
-        for parent_id, kids in children.items()
+    ancestry = defaultdict(list)
+    for older_id, younger_id, gap in sorted(links.ancestry):
+        if older_id != younger_id and older_id in levels and younger_id in levels:
+            ancestry[older_id].append((younger_id, gap))
+    descendants = {
+        older_id: [younger_id for younger_id, _ in kids]
+        for older_id, kids in ancestry.items()
     }
 
+    # Une ascendance qui boucle ne décrit aucune génération : on écarte les
+    # liens du cycle plutôt que d'empiler des ascendants imaginaires.
+    acyclic = {
+        older_id: [
+            (younger_id, gap)
+            for younger_id, gap in kids
+            if not _reaches(younger_id, older_id, descendants)
+        ]
+        for older_id, kids in ancestry.items()
+    }
+
+    # Deux personnes que l'ascendance sépare ne peuvent pas être mariées sur
+    # la même rangée : la contrainte de conjoint contredirait celle de
+    # parenté, et les deux se feraient descendre l'une l'autre sans fin. La
+    # parenté, plus précise, garde la main ; le lien de conjoint est écarté.
     couples = [
-        pair for pair in sorted(links.spouse) if pair[0] in levels and pair[1] in levels
+        (one_id, other_id)
+        for one_id, other_id in sorted(links.spouse)
+        if one_id in levels
+        and other_id in levels
+        and not _reaches(one_id, other_id, descendants)
+        and not _reaches(other_id, one_id, descendants)
     ]
 
     for _ in range(len(levels) + 1):
         before = dict(levels)
-        _lift_above_children(levels, acyclic)
+        _lift_above_descendants(levels, acyclic)
         for first, second in couples:
             highest = min(levels[first], levels[second])
             levels[first] = levels[second] = highest
@@ -341,20 +383,33 @@ def _parent_anchors(members, below, parent_links):
     return anchors
 
 
+def _are_spouses(one, other, spouse_links):
+    return (one.pk, other.pk) in spouse_links or (other.pk, one.pk) in spouse_links
+
+
 def _inherit_spouse_anchors(members, anchors, spouse_links):
     """Un conjoint dont la parenté n'est pas saisie suit le côté de l'autre.
 
     Sans cela le couple d'ascendants est coupé en deux : l'un à son côté,
     l'autre dans un « Côté non précisé » posé juste à côté de lui.
+
+    Deux conjoints rattachés à des côtés différents ne tranchent rien : la
+    personne reste alors sans côté, plutôt que d'en recevoir un au hasard du
+    premier rencontré. Le côté hérité ne se propage pas non plus de conjoint
+    en conjoint : il vient toujours d'une parenté réellement saisie.
     """
+    inherited = {}
     for member in members:
         if member.pk in anchors:
             continue
-        for other in members:
-            pairs = ((member.pk, other.pk), (other.pk, member.pk))
-            if other.pk in anchors and any(p in spouse_links for p in pairs):
-                anchors[member.pk] = anchors[other.pk]
-                break
+        sides = {
+            anchors[other.pk]
+            for other in members
+            if other.pk in anchors and _are_spouses(member, other, spouse_links)
+        }
+        if len(sides) == 1:
+            inherited[member.pk] = sides.pop()
+    anchors.update(inherited)
 
 
 def _ascendant_groups(members, below, links, label):
