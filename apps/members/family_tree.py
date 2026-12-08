@@ -24,7 +24,7 @@ Les deux se corrigeraient en imbriquant les rangées et en matérialisant le
 graphe d'un coup — au prix d'un tracé que la page n'a pas besoin de payer.
 """
 
-from collections import defaultdict
+from collections import defaultdict, namedtuple
 
 from django.db.models import Q
 
@@ -37,6 +37,15 @@ MAX_TREE_MEMBERS = 120
 
 # Le père à gauche, la mère à droite, puis les personnes sans genre renseigné.
 _GENDER_ORDER = {"M": 0, "F": 1}
+
+# Voyelles devant lesquelles « de » s'élide : « Grands-parents d'Esther ».
+# Le h muet est laissé de côté à dessein : rien dans la fiche ne dit si un
+# prénom prend « d'Hélène » ou « de Henri », et une élision fautive se lit
+# plus mal qu'un « de » de trop.
+_ELIDED_BEFORE = "aeiouàâäéèêëîïôöùûü"
+
+# Les liens relevés, passés ensemble plutôt qu'un par un.
+_Links = namedtuple("_Links", "parent spouse")
 
 _RELATION = FamilyRelationship.RelationType
 
@@ -125,6 +134,13 @@ def _person_label(member, distance, gendered):
     return {"M": male, "F": female}.get(member.gender) or neutral
 
 
+def _of_name(first_name):
+    """« de Jonas », mais « d'Esther »."""
+    if first_name and first_name[0].lower() in _ELIDED_BEFORE:
+        return f"d'{first_name}"
+    return f"de {first_name}"
+
+
 def _order_couple(members):
     """Ordonne une rangée : père à gauche, mère à droite."""
     return sorted(
@@ -170,6 +186,27 @@ def _seed_from_household(members):
     return levels, known, others
 
 
+def _scan_wave(rows, levels, links):
+    """Ce qu'une vague de liens apprend sur les générations."""
+    discovered = {}
+    for from_id, to_id, kind in rows:
+        shift = _LEVEL_SHIFT[kind]
+        if kind == _RELATION.PARENT:
+            links.parent.add((from_id, to_id))
+        elif kind == _RELATION.CHILD:
+            links.parent.add((to_id, from_id))
+        elif kind == _RELATION.SPOUSE:
+            links.spouse.add((from_id, to_id))
+        # Deux liens peuvent prétendre à des générations différentes pour la
+        # même personne : on garde le premier dans un ordre stable, pour que
+        # deux affichages de la page se ressemblent.
+        if from_id in levels and to_id not in levels:
+            discovered.setdefault(to_id, levels[from_id] - shift)
+        elif to_id in levels and from_id not in levels:
+            discovered.setdefault(from_id, levels[to_id] + shift)
+    return discovered
+
+
 def _expand_through_relationships(levels, known):
     """Remonte et descend la parenté, génération par génération.
 
@@ -177,10 +214,10 @@ def _expand_through_relationships(levels, known):
     la vague précédente : l'arbre s'allonge tant qu'il y a des liens, et
     s'arrête de lui-même quand il n'y en a plus.
     """
-    parent_links = set()
+    links = _Links(parent=set(), spouse=set())
     frontier = set(levels)
     while frontier and len(levels) < MAX_TREE_MEMBERS:
-        links = (
+        rows = (
             FamilyRelationship.objects.filter(
                 Q(from_member_id__in=frontier) | Q(to_member_id__in=frontier),
                 relationship_type__in=list(_LEVEL_SHIFT),
@@ -189,21 +226,7 @@ def _expand_through_relationships(levels, known):
             .values_list("from_member_id", "to_member_id", "relationship_type")
         )
 
-        discovered = {}
-        for from_id, to_id, kind in links:
-            shift = _LEVEL_SHIFT[kind]
-            if kind == _RELATION.PARENT:
-                parent_links.add((from_id, to_id))
-            elif kind == _RELATION.CHILD:
-                parent_links.add((to_id, from_id))
-            # Deux liens peuvent prétendre à des générations différentes pour
-            # la même personne : on garde le premier dans un ordre stable,
-            # pour que deux affichages de la page se ressemblent.
-            if from_id in levels and to_id not in levels:
-                discovered.setdefault(to_id, levels[from_id] - shift)
-            elif to_id in levels and from_id not in levels:
-                discovered.setdefault(from_id, levels[to_id] + shift)
-
+        discovered = _scan_wave(rows, levels, links)
         if not discovered:
             break
         # Le plafond vaut aussi à l'intérieur d'une vague : un membre très
@@ -217,7 +240,80 @@ def _expand_through_relationships(levels, known):
     missing = set(levels) - set(known)
     if missing:
         known.update({m.pk: m for m in Member.objects.filter(pk__in=missing)})
-    return parent_links
+    return links
+
+
+def _reaches(start, target, children):
+    """Dit si `target` descend de `start` dans les liens relevés."""
+    seen, stack = set(), [start]
+    while stack:
+        node = stack.pop()
+        if node == target:
+            return True
+        if node in seen:
+            continue
+        seen.add(node)
+        stack.extend(children.get(node, ()))
+    return False
+
+
+def _lift_above_children(levels, acyclic):
+    """Remonte chaque ascendant au-dessus du plus haut de ses enfants."""
+    settled = {}
+
+    def settle(member_id):
+        if member_id not in settled:
+            level = levels[member_id]
+            for child_id in acyclic.get(member_id, ()):
+                level = min(level, settle(child_id) - 1)
+            settled[member_id] = level
+        return settled[member_id]
+
+    for member_id in sorted(levels):
+        settle(member_id)
+    levels.update(settled)
+
+
+def _settle_generations(levels, links):
+    """Un lien de parenté explicite a le dernier mot sur le rôle du foyer.
+
+    `Member.family_role` n'offre que PARENT, HEAD, SPOUSE, CHILD et OTHER :
+    qui rattache un arrière-grand-parent au foyer n'a pas d'autre choix que
+    « Parent », et toute l'ascendance s'écraserait alors sur une seule
+    rangée. Le rôle n'est donc qu'une amorce. Un lien `PARENT`, lui, dit que
+    l'ascendant est au moins une rangée au-dessus de son enfant, et les
+    conjoints rejoignent la plus haute de leurs deux rangées — sans quoi
+    corriger le père laisserait la mère une génération plus bas.
+
+    Les corrections ne font que remonter : la boucle décroît donc toujours et
+    s'arrête d'elle-même. Le plafond d'itérations n'est qu'un garde-fou.
+    """
+    children = defaultdict(list)
+    for parent_id, child_id in sorted(links.parent):
+        if parent_id != child_id and parent_id in levels and child_id in levels:
+            children[parent_id].append(child_id)
+
+    # Une parenté qui boucle ne décrit aucune génération : on écarte les liens
+    # du cycle plutôt que d'empiler des ascendants imaginaires.
+    acyclic = {
+        parent_id: [
+            child_id for child_id in kids if not _reaches(child_id, parent_id, children)
+        ]
+        for parent_id, kids in children.items()
+    }
+
+    couples = [
+        pair for pair in sorted(links.spouse) if pair[0] in levels and pair[1] in levels
+    ]
+
+    for _ in range(len(levels) + 1):
+        before = dict(levels)
+        _lift_above_children(levels, acyclic)
+        for first, second in couples:
+            highest = min(levels[first], levels[second])
+            levels[first] = levels[second] = highest
+        if levels == before:
+            break
 
 
 def _group(key, members, caption=""):
@@ -234,14 +330,37 @@ def _group(key, members, caption=""):
     }
 
 
-def _ascendant_groups(members, below, parent_links, label):
-    """Groupe des ascendants par côté : chacun au-dessus de son enfant."""
+def _parent_anchors(members, below, parent_links):
+    """L'enfant de la rangée du dessous auquel chaque ascendant se rattache."""
     anchors = {}
     for member in members:
         for child in below:
             if (member.pk, child.pk) in parent_links:
                 anchors[member.pk] = child.pk
                 break
+    return anchors
+
+
+def _inherit_spouse_anchors(members, anchors, spouse_links):
+    """Un conjoint dont la parenté n'est pas saisie suit le côté de l'autre.
+
+    Sans cela le couple d'ascendants est coupé en deux : l'un à son côté,
+    l'autre dans un « Côté non précisé » posé juste à côté de lui.
+    """
+    for member in members:
+        if member.pk in anchors:
+            continue
+        for other in members:
+            pairs = ((member.pk, other.pk), (other.pk, member.pk))
+            if other.pk in anchors and any(p in spouse_links for p in pairs):
+                anchors[member.pk] = anchors[other.pk]
+                break
+
+
+def _ascendant_groups(members, below, links, label):
+    """Groupe des ascendants par côté : chacun au-dessus de son enfant."""
+    anchors = _parent_anchors(members, below, links.parent)
+    _inherit_spouse_anchors(members, anchors, links.spouse)
 
     if not anchors:
         # Aucun lien saisi : un seul groupe, ce qui reste exact — on n'affiche
@@ -256,7 +375,7 @@ def _ascendant_groups(members, below, parent_links, label):
                 _group(
                     f"cote-{child.pk}",
                     _order_couple(branch),
-                    caption=f"{label} de {child.first_name}",
+                    caption=f"{label} {_of_name(child.first_name)}",
                 )
             )
     unknown = [m for m in members if m.pk not in anchors]
@@ -267,7 +386,7 @@ def _ascendant_groups(members, below, parent_links, label):
     return groups
 
 
-def _build_level(level, by_level, order, parent_links, gendered):
+def _build_level(level, by_level, order, links, gendered):
     """Compose une rangée de l'arbre : son nom et ses groupes."""
     distance = level - (1 if gendered else 0)
     label = level_label(distance, gendered)
@@ -277,7 +396,7 @@ def _build_level(level, by_level, order, parent_links, gendered):
 
     if level < 0:
         below = next((by_level[n] for n in order if n > level), [])
-        groups = _ascendant_groups(members, below, parent_links, label)
+        groups = _ascendant_groups(members, below, links, label)
     elif level == 0:
         # Le couple du foyer forme un groupe ; une personne arrivée par un
         # lien de parenté (le frère du chef de famille, par exemple) se tient
@@ -300,7 +419,8 @@ def build_family_tree(members):
     commence aux parents, sans trou ni trait pendant.
     """
     levels, known, others = _seed_from_household(members)
-    parent_links = _expand_through_relationships(levels, known)
+    links = _expand_through_relationships(levels, known)
+    _settle_generations(levels, links)
 
     by_level = defaultdict(list)
     for member_id, level in levels.items():
@@ -333,8 +453,7 @@ def build_family_tree(members):
 
     return {
         "levels": [
-            _build_level(level, by_level, order, parent_links, gendered)
-            for level in order
+            _build_level(level, by_level, order, links, gendered) for level in order
         ],
         "couple": by_level.get(0, []),
         "children": by_level.get(1, []),
