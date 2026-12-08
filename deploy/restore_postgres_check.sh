@@ -265,10 +265,19 @@ django_check() {
 }
 
 if [[ -n "$DJANGO_CONTAINER" ]]; then
-    PG_PASS="$(docker exec "$DJANGO_CONTAINER" sh -c 'printf %s "${DATABASE_URL:-}"' | sed -n 's|.*://[^:]*:\([^@]*\)@.*|\1|p')"
-    PG_HOSTPORT="$(docker exec "$DJANGO_CONTAINER" sh -c 'printf %s "${DATABASE_URL:-}"' | sed -n 's|.*@\([^/]*\)/.*|\1|p')"
-    [[ -n "$PG_HOSTPORT" ]] || fail "DATABASE_URL illisible dans $DJANGO_CONTAINER"
-    RESTORED_URL="postgresql://${PG_SUPERUSER}:${PG_PASS}@${PG_HOSTPORT}/${TARGET_DB}"
+    # On ne reconstruit pas l'URL à partir de ses morceaux : un mot de passe
+    # contenant « @ », « / » ou « : » casserait l'analyse. On remplace seulement
+    # le nom de base dans l'URL que le conteneur utilise déjà, en conservant
+    # identifiants, hôte, port et paramètres tels quels.
+    APP_URL="$(docker exec "$DJANGO_CONTAINER" sh -c 'printf %s "${DATABASE_URL:-}"')"
+    [[ -n "$APP_URL" ]] || fail "DATABASE_URL absente de $DJANGO_CONTAINER"
+    URL_QUERY=""
+    URL_BASE="$APP_URL"
+    if [[ "$APP_URL" == *\?* ]]; then
+        URL_QUERY="?${APP_URL#*\?}"
+        URL_BASE="${APP_URL%%\?*}"
+    fi
+    RESTORED_URL="${URL_BASE%/*}/${TARGET_DB}${URL_QUERY}"
     django_check docker exec -e "DATABASE_URL=$RESTORED_URL" -i "$DJANGO_CONTAINER"
 elif [[ "$DJANGO_LOCAL" -eq 1 ]]; then
     [[ -n "${RESTORE_CHECK_DATABASE_URL:-}" ]] \
