@@ -3,8 +3,14 @@
 # =============================================================================
 
 # Framework Django LTS - Python 3.13 supporté officiellement
-Django==5.2.17
+# 5.2.20 : correctifs de sécurité de la branche LTS (pip-audit signalait
+# 15 CVE sur 5.2.17).
+Django==5.2.20
 django-htmx>=1.17.0
+# Importés par l'application et ses tests dans tous les environnements
+# (fichiers statiques, paiements) : ils n'ont pas leur place dans prod.txt seul.
+whitenoise>=6.6.0
+stripe>=7.0.0
 python-dotenv>=1.0.0
 
 # Formulaires et UI
