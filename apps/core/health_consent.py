@@ -15,6 +15,41 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 HEALTH_FIELDS = ('allergies', 'medical_notes')
+CONSENT_YES = {'oui', 'yes', 'true', '1', 'vrai', 'x'}
+
+
+def gate_imported_health_data(data, consent_value, consent_by, existing=None):
+    """Applique la règle de consentement à une ligne d'import Excel.
+
+    ``data`` est le dictionnaire de champs de la ligne, modifié sur place :
+    - sans donnée de santé, rien ne change ;
+    - si la fiche existante a déjà un accord enregistré, il couvre la mise à jour ;
+    - si la ligne porte ``accord_sante=oui`` et ``accord_sante_par``, l'accord est
+      horodaté ;
+    - sinon les champs de santé sont retirés : la fiche est importée sans eux.
+
+    Retourne l'avertissement à afficher dans le rapport d'import, ou ``None``.
+    """
+    present = [name for name in HEALTH_FIELDS if str(data.get(name) or '').strip()]
+    if not present:
+        return None
+    if existing is not None and existing.health_consent_at:
+        return None
+
+    consent_given = str(consent_value or '').strip().lower() in CONSENT_YES
+    consent_by = str(consent_by or '').strip()
+    if consent_given and consent_by:
+        data['health_consent_at'] = timezone.now()
+        data['health_consent_by'] = consent_by[:200]
+        return None
+
+    for name in present:
+        data.pop(name)
+    if consent_given:
+        reason = "indiquez qui a donné l'accord (colonne accord_sante_par)"
+    else:
+        reason = "accord du responsable légal absent (colonnes accord_sante et accord_sante_par)"
+    return f"Allergies et notes médicales non importées : {reason}"
 
 
 class HealthConsentFormMixin(forms.Form):

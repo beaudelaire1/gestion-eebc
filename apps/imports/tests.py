@@ -145,7 +145,7 @@ class TestChildClassImport:
         from apps.imports.services import generate_template_excel
         from apps.imports.views import _get_column_descriptions, _get_required_columns, _get_column_formats
         columns = generate_template_excel('children').columns
-        assert len(columns) == 25
+        assert len(columns) == 27
         assert list(columns[-5:]) == [
             'classe_nom', 'classe_age_min', 'classe_age_max', 'classe_salle', 'classe_capacite'
         ]

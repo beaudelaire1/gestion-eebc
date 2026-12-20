@@ -8,6 +8,7 @@ from django.core.cache import cache
 from apps.members.models import Member
 from apps.bibleclub.models import Child, BibleClass, AgeGroup
 from apps.young.models import YoungMember, YouthGroup
+from apps.core.health_consent import gate_imported_health_data
 from .models import ImportLog
 
 
@@ -59,6 +60,13 @@ def validate_postal_code(value) -> str:
     if value.endswith('.0'):
         value = value[:-2]
     return value
+
+
+def _cell_text(row, column) -> str:
+    """Valeur texte d'une cellule facultative, vide si la colonne manque ou est vide."""
+    if column in row and pd.notna(row[column]):
+        return str(row[column]).strip()
+    return ''
 
 
 class ExcelImportService:
@@ -383,6 +391,12 @@ class ExcelImportService:
             last_name__iexact=child_data['last_name'],
             date_of_birth=child_data['date_of_birth']
         ).first()
+
+        health_warning = gate_imported_health_data(
+            child_data, _cell_text(row, 'accord_sante'), _cell_text(row, 'accord_sante_par'), existing_child
+        )
+        if health_warning:
+            row_warnings.append(health_warning)
         
         if existing_child:
             for field, value in child_data.items():
@@ -631,6 +645,12 @@ class ExcelImportService:
         if len(matches) > 1:
             raise ValidationError("Plusieurs fiches jeunes correspondent ; résoudre le doublon avant l'import.")
         existing = matches[0] if matches else None
+
+        health_warning = gate_imported_health_data(
+            young_data, _cell_text(row, 'accord_sante'), _cell_text(row, 'accord_sante_par'), existing
+        )
+        if health_warning:
+            row_warnings.append(health_warning)
         
         if existing:
             updated_fields = []
@@ -744,8 +764,11 @@ def generate_template_excel(import_type):
             'code_postal': ['97300', '97354'],
             'contact_urgence': ['Grand-mère Dupont', 'Oncle Martin'],
             'telephone_urgence': ['0694123458', '0694654323'],
-            'allergies': ['Aucune', 'Arachides'],
+            'allergies': ['', 'Arachides'],
             'notes_medicales': ['', 'Asthme léger'],  # Valeur vide pour le premier
+            # Sans accord du responsable légal, allergies et notes médicales sont ignorées.
+            'accord_sante': ['', 'oui'],
+            'accord_sante_par': ['', 'Pierre Martin (père)'],
             'besoin_transport': ['oui', 'non'],
             'adresse_ramassage': ['123 Rue de la Paix', ''],  # Valeur vide pour le second
             'notes': ['Enfant calme', 'Très active'],
@@ -771,8 +794,10 @@ def generate_template_excel(import_type):
             'email_parent': ['jean.dupont@email.com', 'pierre.martin@email.com'],
             'contact_urgence': ['Grand-mère Dupont', 'Oncle Martin'],
             'telephone_urgence': ['0694123458', '0694654323'],
-            'allergies': ['Aucune', 'Arachides'],
+            'allergies': ['', 'Arachides'],
             'notes_medicales': ['', 'Asthme léger'],
+            'accord_sante': ['', 'oui'],
+            'accord_sante_par': ['', 'Pierre Martin (père)'],
             'baptise': ['oui', 'non'],
             'date_bapteme': ['15/02/2023', ''],
             'ne_de_nouveau': ['oui', 'oui'],
@@ -848,6 +873,8 @@ def export_children_to_excel():
             'telephone_urgence': child.emergency_phone or '',
             'allergies': child.allergies or '',
             'notes_medicales': child.medical_notes or '',
+            'accord_sante': 'oui' if child.health_consent_at else '',
+            'accord_sante_par': child.health_consent_by or '',
             'besoin_transport': 'oui' if child.needs_transport else 'non',
             'adresse_ramassage': child.pickup_address or '',
             'notes': child.notes or ''
@@ -884,6 +911,8 @@ def export_young_members_to_excel():
             'telephone_urgence': young.emergency_phone or '',
             'allergies': young.allergies or '',
             'notes_medicales': young.medical_notes or '',
+            'accord_sante': 'oui' if young.health_consent_at else '',
+            'accord_sante_par': young.health_consent_by or '',
             'baptise': 'oui' if young.is_baptized else 'non',
             'date_bapteme': young.baptism_date.strftime('%d/%m/%Y') if young.baptism_date else '',
             'ne_de_nouveau': 'oui' if young.is_born_again else 'non',
