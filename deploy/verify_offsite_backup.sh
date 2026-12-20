@@ -56,6 +56,11 @@ esac
 
 ARGS=()
 [[ -n "$ENDPOINT" ]] && ARGS+=(--endpoint-url "$ENDPOINT")
+# Comme pour l'envoi : pas de somme CRC imposée par l'AWS CLI 2.23+, que R2
+# et d'autres stockages compatibles ne fournissent pas toujours. Le
+# déchiffrement et la restauration complète vérifient l'intégrité.
+export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 
 ping_hc /start
 KEY="$(aws "${ARGS[@]}" s3api list-objects-v2 --bucket "$BUCKET" --prefix "$PREFIX/" \
