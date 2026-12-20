@@ -21,3 +21,13 @@ class ResilientManifestStaticFilesStorage(CompressedManifestStaticFilesStorage):
     """Manifeste WhiteNoise tolérant aux chemins absents."""
 
     manifest_strict = False
+
+    def stored_name(self, name):
+        # En mode non strict, Django calcule encore l'empreinte d'un chemin
+        # absent du manifeste, et lève ValueError si le fichier manque aussi
+        # sur le disque : la page tombait quand même. Le chemin est alors
+        # rendu tel quel, et seul l'asset répond 404.
+        try:
+            return super().stored_name(name)
+        except ValueError:
+            return name
