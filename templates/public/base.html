@@ -4,6 +4,8 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
+    <link rel="icon" href="{% static 'favicon.ico' %}" sizes="48x48">
+    <link rel="icon" href="{% static 'icons/icon-192x192.png' %}" type="image/png" sizes="192x192">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- ==========================================================
          SEO — cible principale : « église évangélique en Guyane ».
@@ -507,10 +509,10 @@
     {% block extra_js %}{% endblock %}
 
     <!-- Bannière RGPD - Consentement cookies (styles mutualisés dans eebc-ux.css) -->
-    <div id="cookie-banner" class="cookie-banner" role="region" aria-label="Bandeau de consentement aux cookies" aria-live="polite">
+    <div id="cookie-banner" class="cookie-banner" role="region" aria-label="Information sur les cookies" aria-live="polite">
         <div class="cookie-banner__inner">
             <div class="cookie-banner__text">
-                <strong><i class="bi bi-shield-lock me-2" aria-hidden="true"></i>Cookies &amp; Confidentialité</strong>
+                <strong><i class="bi bi-shield-lock me-2" aria-hidden="true"></i>Cookies</strong>
                 <p class="cookie-banner__note">
                     Ce site utilise uniquement des cookies strictement nécessaires à son fonctionnement
                     (session, sécurité CSRF). Aucun cookie tiers ni traceur publicitaire n'est déposé.
@@ -518,11 +520,8 @@
                 </p>
             </div>
             <div class="cookie-banner__actions">
-                <button type="button" class="cookie-banner__btn" onclick="setCookieConsent('refused')">
-                    Refuser
-                </button>
-                <button type="button" class="cookie-banner__btn cookie-banner__btn--accept" onclick="setCookieConsent('accepted')">
-                    Tout accepter
+                <button type="button" class="cookie-banner__btn cookie-banner__btn--accept" onclick="setCookieConsent('acknowledged')">
+                    J'ai compris
                 </button>
             </div>
         </div>

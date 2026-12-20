@@ -127,6 +127,11 @@ class YoungMember(models.Model):
     # Infos médicales
     allergies = models.TextField(blank=True, verbose_name="Allergies")
     medical_notes = models.TextField(blank=True, verbose_name="Notes médicales")
+    health_consent_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="Accord santé donné le",
+        help_text="Accord du responsable légal pour conserver allergies et notes médicales (RGPD art. 9).",
+    )
+    health_consent_by = models.CharField(max_length=200, blank=True, verbose_name="Accord santé donné par")
 
     # Vie spirituelle
     is_baptized = models.BooleanField(default=False, verbose_name="Baptisé(e)")

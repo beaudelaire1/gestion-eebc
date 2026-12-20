@@ -665,39 +665,99 @@ def sms_log_delete(request, pk):
     return render(request, 'communication/sms_log_delete.html', {'log': log})
 
 
+# Statuts Meta -> statut du journal. « read » implique la remise.
+_WHATSAPP_STATUS_MAP = {
+    'sent': SMSLog.Status.SENT,
+    'delivered': SMSLog.Status.DELIVERED,
+    'read': SMSLog.Status.DELIVERED,
+    'failed': SMSLog.Status.FAILED,
+}
+# Un statut ne fait jamais reculer un message : un « sent » arrivé en retard ne
+# doit pas effacer un « delivered » déjà enregistré.
+_WHATSAPP_STATUS_RANK = {
+    SMSLog.Status.PENDING: 0,
+    SMSLog.Status.SENT: 1,
+    SMSLog.Status.DELIVERED: 2,
+    SMSLog.Status.FAILED: 2,
+}
+
+
+def _apply_whatsapp_statuses(payload):
+    """Reporte les accusés de remise Meta sur SMSLog. Renvoie le nombre de mises à jour."""
+    updated = 0
+    for entry in payload.get('entry') or []:
+        for change in entry.get('changes') or []:
+            for item in (change.get('value') or {}).get('statuses') or []:
+                message_id = item.get('id')
+                new_status = _WHATSAPP_STATUS_MAP.get(item.get('status'))
+                if not message_id or not new_status:
+                    continue
+                log = SMSLog.objects.filter(external_id=message_id).first()
+                if log is None:
+                    continue
+                if _WHATSAPP_STATUS_RANK[new_status] < _WHATSAPP_STATUS_RANK.get(log.status, 0):
+                    continue
+                fields = ['status']
+                log.status = new_status
+                if new_status == SMSLog.Status.DELIVERED and not log.delivered_at:
+                    log.delivered_at = timezone.now()
+                    fields.append('delivered_at')
+                if new_status == SMSLog.Status.FAILED:
+                    errors = item.get('errors') or []
+                    detail = '; '.join(
+                        f"{err.get('code', '')} {err.get('title', '')}".strip() for err in errors
+                    )
+                    log.error_message = detail or 'Échec signalé par Meta'
+                    fields.append('error_message')
+                log.save(update_fields=fields)
+                updated += 1
+    return updated
+
+
 @csrf_exempt
 def whatsapp_webhook(request):
-    """Webhook Meta WhatsApp Cloud API avec vérification HMAC."""
+    """Webhook Meta WhatsApp Cloud API avec vérification HMAC obligatoire."""
     if request.method == "GET":
         mode = request.GET.get("hub.mode")
         token = request.GET.get("hub.verify_token")
         challenge = request.GET.get("hub.challenge")
+        expected_token = getattr(settings, 'META_WHATSAPP_VERIFY_TOKEN', '')
 
-        if mode == "subscribe" and token == settings.META_WHATSAPP_VERIFY_TOKEN:
+        if mode == "subscribe" and expected_token and token and hmac.compare_digest(token, expected_token):
             return HttpResponse(challenge, content_type="text/plain", status=200)
 
         return HttpResponse("Invalid verify token", status=403)
 
     if request.method == "POST":
-        # Vérification de la signature HMAC X-Hub-Signature-256
+        # Sans secret, aucune requête ne peut être authentifiée : on refuse
+        # plutôt que d'accepter n'importe quel appel anonyme (fail-closed).
         app_secret = getattr(settings, 'META_WHATSAPP_APP_SECRET', '')
-        if app_secret:
-            signature_header = request.headers.get('X-Hub-Signature-256', '')
-            if not signature_header.startswith('sha256='):
-                logger.warning("WhatsApp webhook: signature HMAC manquante")
-                return HttpResponse("Missing signature", status=403)
-            expected = hmac.new(
-                app_secret.encode('utf-8'),
-                request.body,
-                hashlib.sha256,
-            ).hexdigest()
-            received = signature_header[7:]  # strip "sha256="
-            if not hmac.compare_digest(expected, received):
-                logger.warning("WhatsApp webhook: signature HMAC invalide")
-                return HttpResponse("Invalid signature", status=403)
+        if not app_secret:
+            logger.error("WhatsApp webhook: META_WHATSAPP_APP_SECRET absent, requête refusée")
+            return HttpResponse("Webhook not configured", status=403)
 
-        logger.info("WhatsApp webhook: message reçu")
-        return JsonResponse({"status": "received"}, status=200)
+        signature_header = request.headers.get('X-Hub-Signature-256', '')
+        if not signature_header.startswith('sha256='):
+            logger.warning("WhatsApp webhook: signature HMAC manquante")
+            return HttpResponse("Missing signature", status=403)
+        expected = hmac.new(
+            app_secret.encode('utf-8'),
+            request.body,
+            hashlib.sha256,
+        ).hexdigest()
+        received = signature_header[7:]  # strip "sha256="
+        if not hmac.compare_digest(expected, received):
+            logger.warning("WhatsApp webhook: signature HMAC invalide")
+            return HttpResponse("Invalid signature", status=403)
+
+        try:
+            payload = json.loads(request.body or b'{}')
+        except ValueError:
+            return HttpResponse("Invalid JSON", status=400)
+
+        updated = _apply_whatsapp_statuses(payload)
+        logger.info("WhatsApp webhook: %s statut(s) de remise appliqué(s)", updated)
+        return JsonResponse({"status": "received", "updated": updated}, status=200)
 
     return HttpResponse(status=405)
 

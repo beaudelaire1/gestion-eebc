@@ -5,8 +5,6 @@ Ce module contient les signals Django pour:
 - Logger les modifications de données sensibles (Member, FinancialTransaction)
 - Logger les connexions/déconnexions
 - Logger les suppressions
-
-Requirements: 8.2, 8.3
 """
 
 from django.db.models.signals import post_save, post_delete, pre_save
@@ -61,6 +59,7 @@ AUDITED_MODELS = [
     'members.Member',
     'finance.FinancialTransaction',
     'finance.Budget',
+    'finance.BudgetRequest',
     'accounts.User',
 ]
 
@@ -142,8 +141,6 @@ def store_old_instance(sender, instance, **kwargs):
 def audit_model_save(sender, instance, created, **kwargs):
     """
     Signal pour logger les créations et modifications de modèles sensibles.
-    
-    Requirements: 8.3
     """
     if not should_audit_model(sender):
         return
@@ -210,8 +207,6 @@ def audit_model_save(sender, instance, created, **kwargs):
 def audit_model_delete(sender, instance, **kwargs):
     """
     Signal pour logger les suppressions de modèles sensibles.
-    
-    Requirements: 8.3
     """
     if not should_audit_model(sender):
         return
@@ -262,8 +257,6 @@ def audit_model_delete(sender, instance, **kwargs):
 def audit_user_login(sender, request, user, **kwargs):
     """
     Signal pour logger les connexions réussies.
-    
-    Requirements: 8.2
     """
     from apps.core.models import AuditLog
     
@@ -292,8 +285,6 @@ def audit_user_login(sender, request, user, **kwargs):
 def audit_user_logout(sender, request, user, **kwargs):
     """
     Signal pour logger les déconnexions.
-    
-    Requirements: 8.2
     """
     from apps.core.models import AuditLog
     
@@ -321,8 +312,6 @@ def audit_user_logout(sender, request, user, **kwargs):
 def audit_user_login_failed(sender, credentials, request=None, **kwargs):
     """
     Signal pour logger les tentatives de connexion échouées.
-    
-    Requirements: 8.2
     """
     from apps.core.models import AuditLog
     

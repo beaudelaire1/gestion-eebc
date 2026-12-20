@@ -383,10 +383,9 @@ class TestProfileForm:
         })
         assert form.is_valid(), form.errors
 
-    def test_email_taken_by_other(self):
-        User.objects.create_user(
-            username='other', email='other@example.com', password='Pass123!'
-        )
+    def test_email_cannot_be_changed_in_self_service(self):
+        # L'email rattache dons et reçus fiscaux au compte : une valeur soumise
+        # est ignorée, sinon saisir l'adresse d'un autre donateur exposerait ses dons.
         user = User.objects.create_user(
             username='profuser2', email='prof2@example.com', password='Pass123!'
         )
@@ -395,7 +394,10 @@ class TestProfileForm:
             'last_name': 'User',
             'email': 'other@example.com',
         })
-        assert not form.is_valid()
+        assert form.is_valid(), form.errors
+        form.save()
+        user.refresh_from_db()
+        assert user.email == 'prof2@example.com'
 
 
 # =============================================================================

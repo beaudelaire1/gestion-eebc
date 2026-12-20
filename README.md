@@ -1,6 +1,6 @@
-# EEBC — Gestion Église Évangélique Baptiste de Cayenne
+# EEBC — Gestion de l'Église Évangélique Baptiste de Cabassou
 
-Plateforme de gestion complète pour l'Église Évangélique Baptiste de Cayenne (Guyane française).
+Plateforme de gestion de l'Église Évangélique Baptiste de Cabassou (Cayenne, Guyane).
 
 ## Stack technique
 
@@ -92,7 +92,7 @@ docs/                        # Documentation détaillée
 
 - [DEPLOY_COOLIFY.md](DEPLOY_COOLIFY.md) — procédure cible netcup + Coolify
 - [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) — point d'entrée déploiement
-- [DEPLOY.md](DEPLOY.md) et `render.yaml` — ancienne infrastructure Render conservée temporairement pour rollback pendant la migration
+- [docs/SAUVEGARDE_RESTAURATION.md](docs/SAUVEGARDE_RESTAURATION.md) — sauvegardes 3-2-1, restauration et plan de reprise
 
 ## Documentation
 

@@ -19,8 +19,6 @@ class SessionTimeoutMiddleware:
     Configuration via settings:
     - SESSION_TIMEOUT_MINUTES: durée d'inactivité avant déconnexion (défaut: 30)
     - SESSION_TIMEOUT_EXCLUDED_PATHS: liste de chemins exclus du reset de timeout
-    
-    Requirements: 6.1, 6.2, 6.3, 6.4
     """
     
     SESSION_LAST_ACTIVITY_KEY = '_session_last_activity'
@@ -139,8 +137,6 @@ class RateLimitMiddleware:
     - RATE_LIMIT_REQUESTS: nombre de requêtes autorisées (défaut: 100)
     - RATE_LIMIT_WINDOW: fenêtre de temps en secondes (défaut: 60)
     - RATE_LIMIT_EXCLUDED_PATHS: liste de chemins exclus du rate limiting
-    
-    Requirements: 9.1, 9.2, 9.3, 9.4
     """
     
     CACHE_PREFIX = 'ratelimit'

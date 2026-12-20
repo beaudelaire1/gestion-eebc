@@ -59,8 +59,6 @@ def process_ocr_task(self, receipt_proof_id):
     
     Returns:
         dict: Résultat du traitement OCR
-    
-    Requirements: 17.1
     """
     from .models import ReceiptProof
     from .ocr_service import ocr_service
@@ -167,8 +165,6 @@ def send_ocr_completion_notification(receipt_proof_id, user_email, success, extr
         success (bool): Succès ou échec du traitement
         extracted_amount (str): Montant extrait (si succès)
         extracted_date (str): Date extraite (si succès)
-    
-    Requirements: 17.3
     """
     try:
         from .models import ReceiptProof

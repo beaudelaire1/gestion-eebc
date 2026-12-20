@@ -6,6 +6,7 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.sitemaps.views import sitemap
 from django.urls import include, path
+from django.templatetags.static import static as static_url
 from django.views.generic import RedirectView, TemplateView
 
 from apps.communication.views import whatsapp_webhook
@@ -15,6 +16,8 @@ from apps.members.admin_views import members_map_data, members_map_view
 from apps.worship.confirmation_views import confirm_role, decline_role
 
 urlpatterns = [
+    # Les navigateurs demandent /favicon.ico à la racine, quelle que soit la page.
+    path('favicon.ico', RedirectView.as_view(url=static_url('favicon.ico'), permanent=True)),
     # Compatibilité avec les emails envoyés avant le montage des comptes sous /app/.
     # query_string conserve le token personnel lors de la redirection.
     path(

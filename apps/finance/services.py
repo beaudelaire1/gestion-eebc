@@ -4,8 +4,6 @@ Service Layer pour le module Finance.
 Ce module centralise la logique métier pour:
 - La gestion des transactions financières (TransactionService)
 - La gestion des budgets (BudgetService)
-
-Requirements: 7.4
 """
 
 from decimal import Decimal

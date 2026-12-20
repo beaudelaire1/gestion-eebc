@@ -109,8 +109,21 @@ Procédure : [docs/SAUVEGARDE_RESTAURATION.md](docs/SAUVEGARDE_RESTAURATION.md).
 - [ ] application testée contre la base restaurée (`migrate --check` + `check`).
 - [ ] date du dernier test de restauration notée dans
       `docs/SAUVEGARDE_RESTAURATION.md` § 8.
-- [ ] décision prise et écrite sur la sauvegarde des **médias**, non couverte
-      par les sauvegardes PostgreSQL.
+- [ ] **règle 3-2-1** : seconde destination S3 chez un autre fournisseur que
+      netcup et que la première, avec ses propres clés
+      (`BACKUP_S3_SECONDARY_*`), et premier envoi constaté dans les deux buckets.
+- [ ] **immuabilité** : Object Lock actif sur les buckets, `BACKUP_OBJECT_LOCK_DAYS`
+      renseigné, tentative de suppression d'un objet refusée (preuve notée).
+- [ ] dump Coolify **horaire** et copie hors site horaire (RPO 1 h).
+- [ ] **médias** : `deploy/backup_media.sh` planifié chaque nuit, manifeste sans
+      fichier introuvable.
+- [ ] **sondes** base, médias et restauration créées, alertes reçues par le
+      prestataire **et** un référent de l'église (test : couper un cron).
+- [ ] **contrôle mensuel** `deploy/verify_offsite_backup.sh` planifié et exécuté
+      une première fois à la main avec succès.
+- [ ] **exercice de reprise** chronométré (RTO 4 h) et noté au § 8.
+- [ ] secrets de production exportés dans le coffre partagé avec l'église.
+- [ ] snapshots netcup hebdomadaires activés (complément, pas substitut).
 
 ## Parcours critiques
 

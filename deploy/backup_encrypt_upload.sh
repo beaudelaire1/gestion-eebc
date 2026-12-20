@@ -28,17 +28,42 @@
 # Conserver la passphrase AILLEURS que sur le VPS et que dans le bucket
 # (gestionnaire de mots de passe). Passphrase perdue = sauvegardes perdues.
 #
+# Règle 3-2-1 : chaque fichier part vers DEUX stockages S3 compatibles, chez
+# deux fournisseurs différents, en plus de la copie locale de Coolify. Le script
+# échoue si la seconde destination manque (BACKUP_REQUIRE_SECONDARY=0 pour
+# l'accepter temporairement, en connaissance de cause).
+#
 # Variables d'environnement requises (jamais dans le dépôt) :
 #   BACKUP_PASSPHRASE          Passphrase de chiffrement.
-#   BACKUP_S3_BUCKET           Nom du bucket de destination.
-#   AWS_ACCESS_KEY_ID          Clé d'accès du bucket de sauvegarde.
+#   BACKUP_S3_BUCKET           Bucket de la destination principale.
+#   AWS_ACCESS_KEY_ID          Clé d'accès de la destination principale.
 #   AWS_SECRET_ACCESS_KEY      Secret associé.
+#   BACKUP_S3_SECONDARY_BUCKET             Bucket de la seconde destination
+#   BACKUP_S3_SECONDARY_ACCESS_KEY_ID      (autre fournisseur, autre compte).
+#   BACKUP_S3_SECONDARY_SECRET_ACCESS_KEY
 # Optionnelles :
-#   BACKUP_S3_ENDPOINT         Endpoint S3 compatible (non AWS).
-#   BACKUP_S3_PREFIX           Préfixe d'objet (défaut eebc/postgres).
-#   AWS_DEFAULT_REGION         Région (défaut us-east-1).
+#   BACKUP_S3_ENDPOINT / BACKUP_S3_SECONDARY_ENDPOINT   Endpoints non AWS.
+#   AWS_DEFAULT_REGION / BACKUP_S3_SECONDARY_REGION     Régions (défaut us-east-1).
+#   BACKUP_S3_PREFIX           Préfixe des dumps (défaut eebc/postgres).
+#   BACKUP_S3_MEDIA_PREFIX     Préfixe des archives médias (défaut eebc/media).
+#   BACKUP_OBJECT_LOCK_DAYS    Verrou d'immuabilité (Object Lock, mode
+#                              COMPLIANCE) posé sur chaque objet : personne,
+#                              pas même le détenteur des clés, ne peut
+#                              l'effacer avant ce délai. Le bucket doit avoir
+#                              été créé avec Object Lock activé.
+#   BACKUP_REMOTE_RETENTION_DAYS  Rétention distante sans Object Lock (défaut 90).
+#   BACKUP_MAX_AGE_HOURS       Âge maximal du fichier source (défaut 48).
+#   BACKUP_HEALTHCHECK_URL     Sonde « homme mort » (Healthchecks.io ou
+#   BACKUP_MEDIA_HEALTHCHECK_URL  Uptime Kuma push) : pingée en cas de succès,
+#                              /fail en cas d'échec. Sans ping attendu, la
+#                              sonde alerte d'elle-même.
 #   COOLIFY_BACKUP_DIR         Répertoire source (défaut /data/coolify/backups).
-#   BACKUP_REMOTE_RETENTION_DAYS  Rétention distante en jours (défaut 90).
+#
+# Usage :
+#   backup_encrypt_upload.sh                      dernier dump Coolify
+#   backup_encrypt_upload.sh --dump FICHIER       dump donné
+#   backup_encrypt_upload.sh --source F --kind media   archive médias
+#   backup_encrypt_upload.sh --dry-run            chiffre et vérifie, n'envoie rien
 #
 # Voir docs/SAUVEGARDE_RESTAURATION.md
 # =============================================================================
@@ -48,27 +73,55 @@ set -o nounset
 set -o pipefail
 
 COOLIFY_BACKUP_DIR="${COOLIFY_BACKUP_DIR:-/data/coolify/backups}"
-BACKUP_S3_PREFIX="${BACKUP_S3_PREFIX:-eebc/postgres}"
 RETENTION_DAYS="${BACKUP_REMOTE_RETENTION_DAYS:-90}"
-export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
+OBJECT_LOCK_DAYS="${BACKUP_OBJECT_LOCK_DAYS:-0}"
+MAX_AGE_HOURS="${BACKUP_MAX_AGE_HOURS:-48}"
+REQUIRE_SECONDARY="${BACKUP_REQUIRE_SECONDARY:-1}"
+PRIMARY_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
 
 DUMP=""
 DRY_RUN=0
+KIND="postgres"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --dump) DUMP="$2"; shift 2 ;;
+        --dump|--source) DUMP="$2"; shift 2 ;;
+        --kind) KIND="$2"; shift 2 ;;
         --dry-run) DRY_RUN=1; shift ;;
         -h|--help)
-            sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,75p' "$0" | sed 's/^# \{0,1\}//'
             exit 0 ;;
         *) echo "Option inconnue : $1" >&2; exit 2 ;;
     esac
 done
 
+case "$KIND" in
+    postgres)
+        BACKUP_S3_PREFIX="${BACKUP_S3_PREFIX:-eebc/postgres}"
+        HEALTHCHECK_URL="${BACKUP_HEALTHCHECK_URL:-}" ;;
+    media)
+        BACKUP_S3_PREFIX="${BACKUP_S3_MEDIA_PREFIX:-eebc/media}"
+        HEALTHCHECK_URL="${BACKUP_MEDIA_HEALTHCHECK_URL:-}"
+        [[ -n "$DUMP" ]] || { echo "--kind media exige --source" >&2; exit 2; } ;;
+    *) echo "--kind doit valoir postgres ou media" >&2; exit 2 ;;
+esac
+
+# Sonde « homme mort » : un succès la nourrit, un échec la déclenche tout de
+# suite, et un cron qui ne tourne plus du tout la laisse expirer. Une erreur de
+# réseau vers la sonde ne doit jamais faire échouer la sauvegarde elle-même.
+ping_health() {
+    [[ -n "$HEALTHCHECK_URL" && "$DRY_RUN" -eq 0 ]] || return 0
+    command -v curl >/dev/null || return 0
+    curl -fsS -m 10 --retry 3 --data-raw "${2:-}" "${HEALTHCHECK_URL%/}${1:-}" >/dev/null 2>&1 || true
+}
+
 # Un échec de sauvegarde doit être bruyant : le code de retour non nul est ce
 # que le cron et la supervision observent.
-fail() { echo "ERREUR SAUVEGARDE EEBC: $*" >&2; exit 1; }
+fail() {
+    echo "ERREUR SAUVEGARDE EEBC ($KIND): $*" >&2
+    ping_health /fail "$*"
+    exit 1
+}
 
 [[ -n "${BACKUP_PASSPHRASE:-}" ]] || fail "BACKUP_PASSPHRASE est requis"
 command -v openssl >/dev/null || fail "openssl est requis"
@@ -76,7 +129,11 @@ command -v openssl >/dev/null || fail "openssl est requis"
 if [[ "$DRY_RUN" -eq 0 ]]; then
     [[ -n "${BACKUP_S3_BUCKET:-}" ]] || fail "BACKUP_S3_BUCKET est requis"
     command -v aws >/dev/null || fail "aws CLI est requis (apt install awscli)"
+    if [[ -z "${BACKUP_S3_SECONDARY_BUCKET:-}" && "$REQUIRE_SECONDARY" != "0" ]]; then
+        fail "BACKUP_S3_SECONDARY_BUCKET est requis : la règle 3-2-1 impose une seconde copie hors site, chez un autre fournisseur"
+    fi
 fi
+ping_health /start
 
 # ---------------------------------------------------------------------------
 # 1. Dump source : le plus récent produit par Coolify
@@ -101,9 +158,9 @@ DUMP_SIZE="$(wc -c <"$DUMP")"
 
 # L'âge du dump est un contrôle de fraîcheur : un cron qui chiffre et renvoie
 # le même vieux fichier chaque nuit ressemble à une sauvegarde qui fonctionne.
-if [[ -n "$(find "$DUMP" -mtime +2 2>/dev/null)" ]]; then
-    fail "le dump le plus récent a plus de 2 jours : $DUMP. La sauvegarde
-planifiée Coolify ne tourne probablement plus."
+if [[ -n "$(find "$DUMP" -mmin +$((MAX_AGE_HOURS * 60)) 2>/dev/null)" ]]; then
+    fail "le fichier source a plus de ${MAX_AGE_HOURS} h : $DUMP. La sauvegarde
+planifiée qui le produit ne tourne probablement plus."
 fi
 
 echo "=== Copie chiffrée hors site ==="
@@ -152,49 +209,90 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 4. Envoi S3
+# 4. Envoi vers chaque destination hors site
+#    Chaque destination a ses propres identifiants, passés au seul sous-shell
+#    qui l'utilise : une clé compromise n'ouvre qu'un des deux stockages.
 # ---------------------------------------------------------------------------
-S3_ARGS=()
-if [[ -n "${BACKUP_S3_ENDPOINT:-}" ]]; then
-    S3_ARGS+=(--endpoint-url "$BACKUP_S3_ENDPOINT")
+OBJECT_NAME="$(basename "$ENC")"
+KEY="${BACKUP_S3_PREFIX}/${OBJECT_NAME}"
+LOCAL_ENC_SIZE="$(wc -c <"$ENC")"
+# Content-MD5 : exigé par S3 pour poser un verrou Object Lock, et contrôle
+# d'intégrité de bout en bout dans tous les cas.
+CONTENT_MD5="$(openssl dgst -md5 -binary "$ENC" | openssl base64)"
+
+upload_to() {
+    local label="$1" bucket="$2" endpoint="$3" key_id="$4" secret="$5" region="$6"
+    (
+        export AWS_ACCESS_KEY_ID="$key_id" AWS_SECRET_ACCESS_KEY="$secret" AWS_DEFAULT_REGION="$region"
+        unset AWS_SESSION_TOKEN
+        local args=()
+        [[ -n "$endpoint" ]] && args+=(--endpoint-url "$endpoint")
+
+        local lock_args=()
+        if [[ "$OBJECT_LOCK_DAYS" -gt 0 ]]; then
+            lock_args=(--object-lock-mode COMPLIANCE
+                --object-lock-retain-until-date "$(date -u -d "+${OBJECT_LOCK_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)")
+        fi
+
+        echo "--- [$label] envoi vers s3://${bucket}/${KEY}"
+        aws "${args[@]}" s3api put-object --bucket "$bucket" --key "$KEY" \
+            --body "$ENC" --content-md5 "$CONTENT_MD5" "${lock_args[@]}" >/dev/null \
+            || { echo "[$label] envoi impossible" >&2; exit 1; }
+
+        local remote_size
+        remote_size="$(aws "${args[@]}" s3api head-object --bucket "$bucket" --key "$KEY" \
+            --query ContentLength --output text 2>/dev/null || echo 0)"
+        if [[ "$remote_size" != "$LOCAL_ENC_SIZE" ]]; then
+            echo "[$label] taille distante ($remote_size) différente de la locale ($LOCAL_ENC_SIZE)" >&2
+            exit 1
+        fi
+        echo "[$label] objet vérifié : $remote_size octets"
+
+        # Avec Object Lock, la purge revient à la règle de cycle de vie du
+        # bucket : une suppression avant l'échéance serait refusée, et c'est
+        # précisément la protection recherchée contre un rançongiciel.
+        if [[ "$OBJECT_LOCK_DAYS" -gt 0 ]]; then
+            echo "[$label] verrou COMPLIANCE ${OBJECT_LOCK_DAYS} j ; purge par le cycle de vie du bucket"
+            exit 0
+        fi
+
+        echo "[$label] rétention distante : $RETENTION_DAYS jours"
+        local cutoff
+        cutoff="$(date -u -d "-${RETENTION_DAYS} days" +%Y-%m-%d)"
+        aws "${args[@]}" s3api list-objects-v2 --bucket "$bucket" --prefix "${BACKUP_S3_PREFIX}/" \
+            --query "Contents[?LastModified<='${cutoff}'].Key" --output text 2>/dev/null \
+            | tr '\t' '\n' | while read -r old_key; do
+                [[ -n "$old_key" && "$old_key" != "None" ]] || continue
+                echo "  [$label] suppression : $old_key"
+                aws "${args[@]}" s3api delete-object --bucket "$bucket" --key "$old_key" >/dev/null || true
+            done
+    )
+}
+
+FAILED=()
+upload_to principale "$BACKUP_S3_BUCKET" "${BACKUP_S3_ENDPOINT:-}" \
+    "${AWS_ACCESS_KEY_ID:-}" "${AWS_SECRET_ACCESS_KEY:-}" "$PRIMARY_REGION" \
+    || FAILED+=(principale)
+
+if [[ -n "${BACKUP_S3_SECONDARY_BUCKET:-}" ]]; then
+    upload_to secondaire "$BACKUP_S3_SECONDARY_BUCKET" "${BACKUP_S3_SECONDARY_ENDPOINT:-}" \
+        "${BACKUP_S3_SECONDARY_ACCESS_KEY_ID:-}" "${BACKUP_S3_SECONDARY_SECRET_ACCESS_KEY:-}" \
+        "${BACKUP_S3_SECONDARY_REGION:-us-east-1}" \
+        || FAILED+=(secondaire)
 fi
 
-DEST="s3://${BACKUP_S3_BUCKET}/${BACKUP_S3_PREFIX}/$(basename "$ENC")"
-echo "--- Envoi vers $DEST"
-aws "${S3_ARGS[@]}" s3 cp "$ENC" "$DEST" --only-show-errors \
-    || fail "envoi S3 impossible"
+# Les deux destinations sont tentées même si la première échoue : une copie
+# hors site vaut mieux qu'aucune. Le code de retour signale tout de même
+# l'échec, pour que la sonde alerte.
+if [[ ${#FAILED[@]} -gt 0 ]]; then
+    fail "destination(s) en échec : ${FAILED[*]}"
+fi
 
-REMOTE_SIZE="$(aws "${S3_ARGS[@]}" s3api head-object \
-    --bucket "$BACKUP_S3_BUCKET" \
-    --key "${BACKUP_S3_PREFIX}/$(basename "$ENC")" \
-    --query ContentLength --output text 2>/dev/null || echo 0)"
-LOCAL_ENC_SIZE="$(wc -c <"$ENC")"
-[[ "$REMOTE_SIZE" == "$LOCAL_ENC_SIZE" ]] \
-    || fail "taille distante ($REMOTE_SIZE) différente de la locale ($LOCAL_ENC_SIZE)"
-echo "Objet distant vérifié : $REMOTE_SIZE octets"
-
-# ---------------------------------------------------------------------------
-# 5. Rétention distante
-#    Rétention distante volontairement plus longue que la rétention locale de
-#    Coolify : une corruption ou une suppression de données découverte
-#    tardivement doit encore avoir une copie saine en amont.
-# ---------------------------------------------------------------------------
-echo "--- Rétention distante : $RETENTION_DAYS jours"
-CUTOFF="$(date -u -d "-${RETENTION_DAYS} days" +%Y-%m-%d)"
-aws "${S3_ARGS[@]}" s3api list-objects-v2 \
-    --bucket "$BACKUP_S3_BUCKET" \
-    --prefix "${BACKUP_S3_PREFIX}/" \
-    --query "Contents[?LastModified<='${CUTOFF}'].Key" \
-    --output text 2>/dev/null | tr '\t' '\n' | while read -r key; do
-        [[ -n "$key" && "$key" != "None" ]] || continue
-        echo "  suppression : $key"
-        aws "${S3_ARGS[@]}" s3api delete-object \
-            --bucket "$BACKUP_S3_BUCKET" --key "$key" >/dev/null || true
-    done
+ping_health "" "$KIND $OBJECT_NAME $LOCAL_ENC_SIZE octets"
 
 echo
-echo "=== Copie chiffrée hors site terminée ==="
-echo "$DEST"
+echo "=== Copie chiffrée hors site terminée ($KIND) ==="
+echo "$KEY"
 echo
 echo "Rappel : cette copie n'est une sauvegarde que si elle a été restaurée."
-echo "Vérification : deploy/restore_postgres_check.sh --decrypt --dump <fichier>"
+echo "Vérification : deploy/verify_offsite_backup.sh (mensuel, automatique)"

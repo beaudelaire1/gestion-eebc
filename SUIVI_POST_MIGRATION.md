@@ -23,6 +23,8 @@ Un instantané pris sur une base en fonctionnement est cohérent au niveau du cr
 transaction : PostgreSQL rejoue son journal au démarrage et s'en sort presque toujours, mais ce
 n'est pas équivalent à un `pg_dump`.
 
+- [ ] appliquer la règle 3-2-1 décrite dans `docs/SAUVEGARDE_RESTAURATION.md` § 0 et cocher
+      la section Sauvegardes de `PRODUCTION_CHECKLIST_COOLIFY.md` ;
 - [ ] noter la nature exacte de la sauvegarde netcup utilisée : snapshot manuel ou sauvegarde
       automatisée, fréquence, rétention ;
 - [ ] activer en complément la sauvegarde PostgreSQL de Coolify sur la ressource base de
@@ -41,6 +43,10 @@ anniversaires, rappels d'événements et alertes d'absence ne partent plus — s
 - [ ] vérifier l'existence d'une Scheduled Task Coolify `python manage.py run_notifications --all` ;
 - [ ] vérifier le fuseau retenu (section 12 de `DEPLOY_COOLIFY.md`) ;
 - [ ] l'exécuter une fois via *Execute Now* et contrôler les logs.
+- [ ] créer la Scheduled Task mensuelle `python manage.py purge_health_data` (effacement des
+      données de santé des fiches inactives depuis plus d'un an, RGPD art. 9) ;
+- [ ] renseigner `FIREBASE_SERVICE_ACCOUNT_JSON` si l'app mobile doit recevoir des notifications
+      push ; sans lui, aucun push n'est tenté.
 
 ## 3. Infrastructure
 

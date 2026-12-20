@@ -47,6 +47,17 @@
             <div class="card-body">
                 <form method="post" enctype="multipart/form-data">
                     {% csrf_token %}
+                    {% if form.errors %}
+                    <div class="alert alert-danger" role="alert">
+                        <p class="mb-1 fw-semibold">Le profil n'a pas été enregistré :</p>
+                        <ul class="mb-0">
+                            {% for field in form %}{% for error in field.errors %}
+                            <li>{{ field.label }} : {{ error }}</li>
+                            {% endfor %}{% endfor %}
+                            {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
 
                     <div class="row mb-3">
                         <div class="col-md-6">
@@ -63,8 +74,9 @@
 
                     <div class="row mb-3">
                         <div class="col-md-6">
-                            <label class="form-label">Email</label>
-                            <input type="email" class="form-control" name="email" value="{{ request.user.email }}">
+                            <label class="form-label" for="profile-email">Email</label>
+                            <input type="email" id="profile-email" class="form-control" value="{{ request.user.email }}" readonly aria-describedby="profile-email-help">
+                            <div id="profile-email-help" class="form-text">Pour changer d'adresse, contactez le secrétariat.</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Téléphone</label>
@@ -74,7 +86,8 @@
 
                     <div class="mb-4">
                         <label class="form-label">Photo</label>
-                        <input type="file" class="form-control" name="photo" accept="image/*">
+                        <input type="file" class="form-control" name="photo" accept="image/jpeg,image/png,image/webp">
+                        <div class="form-text">JPEG, PNG ou WebP, 5 Mo maximum.</div>
                     </div>
 
                     <button type="submit" class="btn btn-primary">

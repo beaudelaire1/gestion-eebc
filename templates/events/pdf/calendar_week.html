@@ -156,7 +156,7 @@
                     {% endif %}
                     <span class="event-title">{{ event.title }}</span>
                     {% if event.location %}
-                    <span class="event-location">📍 {{ event.location }}</span>
+                    <span class="event-location">· {{ event.location }}</span>
                     {% endif %}
                     {% if event.description %}
                     <div class="event-description">{{ event.description|truncatechars:80 }}</div>

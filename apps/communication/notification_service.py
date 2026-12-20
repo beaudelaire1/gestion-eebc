@@ -5,7 +5,7 @@ Gère l'envoi de notifications via :
 - Email (Django mail)
 - SMS (Twilio)
 - WhatsApp (Twilio)
-- Push (préparé pour futur)
+- Push mobile (Firebase Cloud Messaging, si configuré : voir push.py)
 
 Utilisation :
     from apps.communication.notification_service import NotificationService
@@ -79,7 +79,7 @@ class NotificationService:
                 elif channel == 'whatsapp':
                     results['whatsapp'] = self._send_whatsapp(recipient, message)
                 elif channel == 'push':
-                    results['push'] = self._send_push(recipient, message)
+                    results['push'] = self._send_push(recipient, message, subject=subject)
             except Exception as e:
                 logger.error(f"Error sending {channel} notification: {e}")
                 results[channel] = {'success': False, 'error': str(e)}
@@ -103,8 +103,17 @@ class NotificationService:
             if recipient.whatsapp_number:
                 channels.append('whatsapp')
         
+        # Push en complément quand l'app mobile est installée et FCM configuré.
+        user = self._recipient_user(recipient)
+        if user is not None and getattr(user, 'pk', None):
+            from . import push
+            from apps.api.models import DeviceToken
+
+            if push.is_configured() and DeviceToken.objects.filter(user=user, is_active=True).exists():
+                channels.append('push')
+
         # Par défaut, email si disponible
-        if not channels:
+        if not channels or channels == ['push']:
             email = getattr(recipient, 'email', None) or recipient.get('email')
             if email:
                 channels.append('email')
@@ -228,10 +237,26 @@ class NotificationService:
         except Exception as e:
             raise
     
-    def _send_push(self, recipient, message):
-        """Envoie une notification push (placeholder pour futur)."""
-        # TODO: Implémenter avec Firebase Cloud Messaging ou similaire
-        return {'success': False, 'error': 'Push notifications not implemented yet'}
+    @staticmethod
+    def _recipient_user(recipient):
+        """Compte utilisateur derrière un destinataire (Member, User ou dict)."""
+        from django.contrib.auth import get_user_model
+
+        if isinstance(recipient, get_user_model()):
+            return recipient
+        if isinstance(recipient, dict):
+            return recipient.get('user')
+        return getattr(recipient, 'user', None)
+
+    def _send_push(self, recipient, message, subject=None):
+        """Envoie une notification push sur les appareils mobiles du destinataire."""
+        from . import push
+
+        return push.send_to_user(
+            self._recipient_user(recipient),
+            title=subject or 'EEBC',
+            body=message,
+        )
     
     def _format_phone_number(self, phone):
         """Formate un numéro de téléphone pour Twilio."""

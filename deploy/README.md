@@ -47,3 +47,14 @@ Elle doit être rejouée après chaque redémarrage de Docker, qui vide
 > plus.
 
 Détails et justification : [../DEPLOY_COOLIFY.md](../DEPLOY_COOLIFY.md) section 0.
+
+## Sauvegardes (règle 3-2-1)
+
+| Script | Rôle | Planification |
+| --- | --- | --- |
+| `backup_encrypt_upload.sh` | Chiffre le dernier dump Coolify et l'envoie vers deux stockages S3 de fournisseurs différents, avec verrou d'immuabilité | toutes les heures |
+| `backup_media.sh` | Archive tous les médias référencés par la base, puis les envoie par le script précédent | chaque nuit |
+| `verify_offsite_backup.sh` | Restaure la dernière copie hors site dans une base jetable : preuve de récupérabilité | le 1er du mois |
+| `restore_postgres_check.sh` | Restauration vérifiée d'un dump donné (utilisé par le précédent, ou à la main) | à la demande |
+
+Procédure complète : [../docs/SAUVEGARDE_RESTAURATION.md](../docs/SAUVEGARDE_RESTAURATION.md).

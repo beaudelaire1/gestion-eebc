@@ -7,6 +7,7 @@ from django.utils import timezone
 from .engagement import build_engagement_pdf
 from .models import Child, BibleClass, AgeGroup
 from apps.core.forms import make_field_searchable
+from apps.core.health_consent import HealthConsentFormMixin
 from apps.transport.models import DriverProfile
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,7 @@ def _delete_engagement_file(name):
         logger.warning("Ancienne fiche d'engagement non supprimée du stockage : %s", name, exc_info=True)
 
 
-class ChildForm(forms.ModelForm):
+class ChildForm(HealthConsentFormMixin, forms.ModelForm):
     """
     Formulaire pour créer/modifier un enfant du club biblique.
     """
@@ -203,6 +204,7 @@ class ChildForm(forms.ModelForm):
     def clean(self):
         cleaned_data = super().clean()
         self._clean_engagement_form(cleaned_data)
+        self.clean_health_consent_fields(cleaned_data)
 
         # Au moins un parent (père ou mère) doit être renseigné avec nom + téléphone
         father_name = cleaned_data.get('father_name', '').strip()
@@ -273,6 +275,7 @@ class ChildForm(forms.ModelForm):
                     instance.bible_class = bible_class
 
         replaced_engagement = self._apply_engagement_form(instance)
+        self.apply_health_consent(instance)
 
         if commit:
             instance.save()

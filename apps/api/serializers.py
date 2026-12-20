@@ -126,7 +126,10 @@ class UserSerializer(serializers.ModelSerializer):
             'id', 'username', 'email', 'first_name', 'last_name',
             'role', 'phone', 'photo', 'member_id'
         ]
-        read_only_fields = ['id', 'username', 'role']
+        # L'email rattache dons et reçus fiscaux au compte : il ne se change
+        # pas en libre-service, sinon il suffirait de saisir celui d'un autre
+        # donateur pour lire ses dons.
+        read_only_fields = ['id', 'username', 'role', 'email']
     
     def get_member_id(self, obj):
         if hasattr(obj, 'member_profile') and obj.member_profile:
@@ -144,7 +147,10 @@ class ProfileSerializer(serializers.ModelSerializer):
             'id', 'username', 'email', 'first_name', 'last_name',
             'role', 'phone', 'photo', 'member'
         ]
-        read_only_fields = ['id', 'username', 'role']
+        # L'email rattache dons et reçus fiscaux au compte : il ne se change
+        # pas en libre-service, sinon il suffirait de saisir celui d'un autre
+        # donateur pour lire ses dons.
+        read_only_fields = ['id', 'username', 'role', 'email']
     
     def get_member(self, obj):
         if hasattr(obj, 'member_profile') and obj.member_profile:

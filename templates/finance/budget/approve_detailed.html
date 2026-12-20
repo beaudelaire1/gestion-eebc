@@ -197,7 +197,7 @@
     </div>
     
     <!-- Finalisation du budget -->
-    {% if items_stats.pending == 0 and items_stats.total > 0 %}
+    {% if items_stats.pending == 0 and items_stats.total > 0 and budget.status == 'submitted' %}
     <div class="row">
         <div class="col-12">
             <div class="card border-success">
@@ -214,21 +214,24 @@
                     
                     <form method="post">
                         {% csrf_token %}
-                        <input type="hidden" name="action" value="finalize_budget">
-                        
                         <div class="mb-3">
-                            <label class="form-label">Commentaires généraux sur le budget</label>
-                            <textarea name="budget_comments" class="form-control" rows="4" 
-                                      placeholder="Commentaires généraux sur l'approbation du budget..."></textarea>
+                            <label class="form-label" for="budget-comments">Commentaires sur le budget</label>
+                            <textarea name="budget_comments" id="budget-comments" class="form-control" rows="4"></textarea>
+                            <div class="form-text">Obligatoire pour un rejet : le motif est conservé avec le budget.</div>
                         </div>
                         
                         <div class="d-flex justify-content-between">
                             <a href="{% url 'finance:budget_detail' budget_id=budget.id %}" class="btn btn-outline-secondary">
                                 <i class="bi bi-arrow-left me-1"></i>Retour au détail
                             </a>
-                            <button type="submit" class="btn btn-success btn-lg">
-                                <i class="bi bi-check-circle me-1"></i>Finaliser et Approuver le Budget
-                            </button>
+                            <div class="d-flex gap-2">
+                                <button type="submit" name="action" value="reject_budget" class="btn btn-outline-danger btn-lg">
+                                    <i class="bi bi-x-circle me-1"></i>Rejeter le budget
+                                </button>
+                                <button type="submit" name="action" value="finalize_budget" class="btn btn-success btn-lg">
+                                    <i class="bi bi-check-circle me-1"></i>Approuver le budget
+                                </button>
+                            </div>
                         </div>
                     </form>
                 </div>

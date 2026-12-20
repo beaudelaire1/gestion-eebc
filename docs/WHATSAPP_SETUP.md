@@ -145,6 +145,13 @@ S'abonner ensuite au champ `messages`.
 Le webhook sert aux accusés de réception et aux réponses entrantes. L'envoi fonctionne sans lui,
 mais les statuts de livraison ne remontent pas.
 
+Le webhook met à jour le journal `SMSLog` : `sent`, puis `delivered` (ou `read`), ou `failed` avec
+le code d'erreur Meta. Un statut ne fait jamais reculer un message déjà remis.
+
+**`META_WHATSAPP_APP_SECRET` est obligatoire pour le webhook.** Sans lui, toute requête POST est
+refusée (403) : un webhook qui accepterait des appels non signés laisserait n'importe qui marquer
+des messages comme remis.
+
 ## 7. Renseigner l'application
 
 Variables d'environnement Coolify :

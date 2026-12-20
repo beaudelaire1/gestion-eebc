@@ -132,17 +132,11 @@
                                                class="btn btn-outline-primary" title="Voir détail">
                                                 <i class="bi bi-eye"></i>
                                             </a>
-                                            {% if request.status == 'pending' and user.is_admin or user.role in 'admin,finance' %}
-                                            <button class="btn btn-outline-success" 
-                                                    onclick="approveRequest({{ request.id }})" 
-                                                    title="Approuver">
-                                                <i class="bi bi-check"></i>
-                                            </button>
-                                            <button class="btn btn-outline-danger" 
-                                                    onclick="rejectRequest({{ request.id }})" 
-                                                    title="Rejeter">
-                                                <i class="bi bi-x"></i>
-                                            </button>
+                                            {% if request.status == 'pending' %}
+                                            <a href="{% url 'finance:budget_request_detail' request_id=request.id %}#decision"
+                                               class="btn btn-outline-success" title="Examiner la demande">
+                                                <i class="bi bi-clipboard-check"></i>
+                                            </a>
                                             {% endif %}
                                         </div>
                                     </td>
@@ -228,19 +222,5 @@
     {% endif %}
 </div>
 
-<script>
-function approveRequest(requestId) {
-    if (confirm('Êtes-vous sûr de vouloir approuver cette demande ?')) {
-        // TODO: Implémenter l'approbation via AJAX
-        alert('Fonctionnalité d\'approbation à implémenter');
-    }
-}
 
-function rejectRequest(requestId) {
-    if (confirm('Êtes-vous sûr de vouloir rejeter cette demande ?')) {
-        // TODO: Implémenter le rejet via AJAX
-        alert('Fonctionnalité de rejet à implémenter');
-    }
-}
-</script>
 {% endblock %}

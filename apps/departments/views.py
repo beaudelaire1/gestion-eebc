@@ -26,7 +26,6 @@ def department_list(request):
 def department_detail(request, pk):
     """
     Détail d'un département avec liste complète des membres.
-    Requirements: 12.4
     """
     department = get_object_or_404(Department, pk=pk)
     
@@ -53,7 +52,6 @@ def department_detail(request, pk):
 def department_create(request):
     """
     Créer un nouveau département.
-    Requirements: 12.1
     """
     if request.method == 'POST':
         form = DepartmentForm(request.POST)
@@ -76,7 +74,6 @@ def department_create(request):
 def department_update(request, pk):
     """
     Modifier un département existant.
-    Requirements: 12.2
     """
     department = get_object_or_404(Department, pk=pk)
     
@@ -102,7 +99,6 @@ def department_update(request, pk):
 def department_members(request, pk):
     """
     Gérer les membres d'un département.
-    Requirements: 12.3
     """
     department = get_object_or_404(Department, pk=pk)
     
@@ -137,7 +133,6 @@ def department_members(request, pk):
 def department_delete(request, pk):
     """
     Supprimer un département (soft delete).
-    Requirements: 12.5
     """
     department = get_object_or_404(Department, pk=pk)
     

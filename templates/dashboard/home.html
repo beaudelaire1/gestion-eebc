@@ -1222,12 +1222,7 @@
                     <a href="{% url 'members:life_event_detail' event.pk %}"
                         class="d-flex align-items-center py-2 border-bottom text-decoration-none text-reset">
                         <span class="me-2">
-                            {% if event.event_type == 'naissance' %}🎉
-                            {% elif event.event_type == 'deces' %}⚫
-                            {% elif event.event_type == 'mariage' %}💒
-                            {% elif event.event_type == 'hospitalisation' %}🏥
-                            {% elif event.event_type == 'bapteme' %}💧
-                            {% else %}📌{% endif %}
+                            {% if event.event_type == 'naissance' %}<i class="bi bi-stars" aria-hidden="true"></i>{% elif event.event_type == 'deces' %}<i class="bi bi-flower1" aria-hidden="true"></i>{% elif event.event_type == 'mariage' %}<i class="bi bi-hearts" aria-hidden="true"></i>{% elif event.event_type == 'hospitalisation' %}<i class="bi bi-hospital" aria-hidden="true"></i>{% elif event.event_type == 'bapteme' %}<i class="bi bi-droplet" aria-hidden="true"></i>{% else %}<i class="bi bi-pin-angle" aria-hidden="true"></i>{% endif %}
                         </span>
                         <div class="flex-grow-1">
                             <div class="fw-medium">{{ event.primary_member.full_name }}</div>

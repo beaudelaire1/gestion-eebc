@@ -664,78 +664,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (savedView === 'table') {
         showTable();
     }
-    
-    // Debug: vérifier que les éléments sont cliquables
-    console.log('🔍 Vérification des éléments interactifs...');
-    
-    const searchInput = document.querySelector('input[name="search"]');
-    const statusSelect = document.querySelector('select[name="status"]');
-    const addButton = document.querySelector('a[href*="create"]');
-    const gridButton = document.getElementById('btn-grid');
-    const tableButton = document.getElementById('btn-table');
-    
-    if (searchInput) {
-        console.log('✅ Champ de recherche trouvé');
-        searchInput.addEventListener('focus', () => console.log('🎯 Focus sur recherche'));
-    } else {
-        console.log('❌ Champ de recherche non trouvé');
-    }
-    
-    if (statusSelect) {
-        console.log('✅ Sélecteur de statut trouvé');
-        statusSelect.addEventListener('change', () => console.log('🎯 Changement de statut'));
-    } else {
-        console.log('❌ Sélecteur de statut non trouvé');
-    }
-    
-    if (addButton) {
-        console.log('✅ Bouton ajouter trouvé');
-        addButton.addEventListener('click', () => console.log('🎯 Clic sur ajouter'));
-    } else {
-        console.log('❌ Bouton ajouter non trouvé');
-    }
-    
-    if (gridButton && tableButton) {
-        console.log('✅ Boutons de vue trouvés');
-    } else {
-        console.log('❌ Boutons de vue non trouvés');
-    }
-    
-    // Vérifier les overlays qui pourraient bloquer
-    const overlays = document.querySelectorAll('.htmx-indicator, .skeleton-overlay');
-    overlays.forEach((overlay, index) => {
-        const style = window.getComputedStyle(overlay);
-        if (style.display !== 'none') {
-            console.log(`⚠️ Overlay ${index} visible:`, overlay);
-        }
-    });
-    
-    // Vérifier les éléments avec pointer-events: none
-    const allElements = document.querySelectorAll('*');
-    let blockedElements = 0;
-    allElements.forEach(el => {
-        const style = window.getComputedStyle(el);
-        if (style.pointerEvents === 'none') {
-            blockedElements++;
-        }
-    });
-    
-    if (blockedElements > 0) {
-        console.log(`⚠️ ${blockedElements} éléments avec pointer-events: none`);
-    }
 });
 
-// Gestion des erreurs HTMX
-document.body.addEventListener('htmx:responseError', function(evt) {
-    console.error('❌ Erreur HTMX:', evt.detail);
-});
-
-document.body.addEventListener('htmx:timeout', function(evt) {
-    console.error('⏱️ Timeout HTMX:', evt.detail);
-});
-
-document.body.addEventListener('htmx:afterRequest', function(evt) {
-    console.log('✅ Requête HTMX terminée');
-});
 </script>
 {% endblock %}

@@ -173,20 +173,32 @@ class ProfileForm(forms.ModelForm):
         widget=forms.TextInput(attrs={'placeholder': '0694 XX XX XX'})
     )
 
+    PHOTO_MAX_BYTES = 5 * 1024 * 1024
+
     class Meta:
         model = User
-        fields = ['first_name', 'last_name', 'email', 'phone']
+        fields = ['first_name', 'last_name', 'email', 'phone', 'photo']
         widgets = {
             'first_name': forms.TextInput(attrs={'placeholder': 'Prénom'}),
             'last_name': forms.TextInput(attrs={'placeholder': 'Nom de famille'}),
-            'email': forms.EmailInput(attrs={'placeholder': 'email@exemple.com'}),
+            'photo': forms.ClearableFileInput(attrs={'accept': 'image/jpeg,image/png,image/webp'}),
         }
 
-    def clean_email(self):
-        email = self.cleaned_data['email']
-        if User.objects.filter(email=email).exclude(pk=self.instance.pk).exists():
-            raise ValidationError("Un autre utilisateur utilise déjà cette adresse email.")
-        return email
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # L'email rattache dons et reçus fiscaux au compte. Le changer en
+        # libre-service permettait de lire les dons d'un autre donateur en
+        # saisissant son adresse : seul le secrétariat le modifie désormais.
+        # Un champ désactivé ignore toute valeur soumise.
+        self.fields['email'].disabled = True
+        self.fields['email'].required = False
+        self.fields['email'].help_text = "Pour changer d'adresse, contactez le secrétariat."
+
+    def clean_photo(self):
+        photo = self.cleaned_data.get('photo')
+        if photo and hasattr(photo, 'size') and photo.size > self.PHOTO_MAX_BYTES:
+            raise ValidationError("La photo dépasse 5 Mo.")
+        return photo
 
     def clean_first_name(self):
         first_name = self.cleaned_data['first_name'].strip()

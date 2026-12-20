@@ -10,12 +10,12 @@
             <div class="card border-danger">
                 <div class="card-header bg-danger text-white">
                     <h5 class="card-title mb-0">
-                        <i class="fas fa-exclamation-triangle"></i> Confirmer la suppression
+                        <i class="bi bi-exclamation-triangle"></i> Confirmer la suppression
                     </h5>
                 </div>
                 <div class="card-body">
                     <div class="alert alert-warning">
-                        <i class="fas fa-warning"></i>
+                        <i class="bi bi-exclamation-triangle"></i>
                         <strong>Attention !</strong> Cette action marquera le groupe comme inactif.
                     </div>
 
@@ -23,7 +23,7 @@
 
                     {% if meetings_count > 0 %}
                         <div class="alert alert-info">
-                            <i class="fas fa-info-circle"></i>
+                            <i class="bi bi-info-circle"></i>
                             Ce groupe a <strong>{{ meetings_count }} réunion{{ meetings_count|pluralize }}</strong> enregistrée{{ meetings_count|pluralize }}.
                             {% if future_meetings_count > 0 %}
                                 <br><strong>{{ future_meetings_count }}</strong> réunion{{ future_meetings_count|pluralize }} {{ future_meetings_count|pluralize:"est,sont" }} programmée{{ future_meetings_count|pluralize }} dans le futur.
@@ -45,7 +45,7 @@
 
                         <div class="alert alert-secondary">
                             <small>
-                                <i class="fas fa-info-circle"></i>
+                                <i class="bi bi-info-circle"></i>
                                 <strong>Note :</strong> Le groupe sera marqué comme inactif mais les données historiques seront conservées.
                                 Les membres ne seront pas supprimés du système.
                             </small>
@@ -54,10 +54,10 @@
 
                     <div class="d-flex justify-content-between">
                         <a href="{% url 'groups:detail' group.pk %}" class="btn btn-secondary">
-                            <i class="fas fa-arrow-left"></i> Annuler
+                            <i class="bi bi-arrow-left"></i> Annuler
                         </a>
                         <button type="submit" form="deleteForm" class="btn btn-danger">
-                            <i class="fas fa-trash"></i> Confirmer la suppression
+                            <i class="bi bi-trash"></i> Confirmer la suppression
                         </button>
                     </div>
                 </div>

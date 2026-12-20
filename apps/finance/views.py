@@ -35,7 +35,6 @@ def dashboard(request):
     Tableau de bord financier.
     
     Utilise TransactionService pour récupérer les statistiques.
-    Requirements: 7.2, 21.1
     """
     available_years = list(
         FinancialTransaction.objects.filter(status=FinancialTransaction.Status.VALIDE)
@@ -91,8 +90,6 @@ def dashboard(request):
 def dashboard_chart_data(request):
     """
     API endpoint pour les données de graphiques du dashboard.
-    
-    Requirements: 21.1, 21.2, 21.4
     """
     months = int(request.GET.get('months', 12))
     chart_type = request.GET.get('type', 'donations')
@@ -174,7 +171,6 @@ def transaction_create(request):
     Créer une nouvelle transaction.
     
     Utilise TransactionService pour la création.
-    Requirements: 7.2
     """
     if request.method == 'POST':
         form = TransactionForm(request.POST)
@@ -226,7 +222,6 @@ def transaction_validate(request, pk):
     Valider une transaction.
     
     Utilise TransactionService pour la validation.
-    Requirements: 7.2
     """
     transaction = get_object_or_404(FinancialTransaction, pk=pk)
     
@@ -881,8 +876,6 @@ def tax_receipt_bulk_send(request):
 def batch_retry_ocr(request):
     """
     Relancer l'OCR pour plusieurs justificatifs en échec.
-    
-    Requirements: 17.4
     """
     if request.method == 'POST':
         receipt_ids = request.POST.getlist('receipt_ids')
@@ -945,8 +938,6 @@ logger = logging.getLogger(__name__)
 def receipt_ocr_status_api(request, pk):
     """
     API endpoint pour vérifier le statut OCR d'un justificatif.
-    
-    Requirements: 17.2
     """
     try:
         proof = get_object_or_404(ReceiptProof, pk=pk)
@@ -974,8 +965,6 @@ def receipt_ocr_status_api(request, pk):
 def batch_ocr_status_api(request):
     """
     API endpoint pour vérifier le statut OCR de plusieurs justificatifs.
-    
-    Requirements: 17.2
     """
     try:
         receipt_ids = request.GET.get('ids', '').split(',')
@@ -1031,8 +1020,6 @@ def receipt_proof_list(request):
 def receipt_proof_upload(request):
     """
     Upload d'un justificatif avec traitement OCR asynchrone.
-    
-    Requirements: 17.1
     """
     if request.method == 'POST':
         form = ProofUploadForm(request.POST, request.FILES)
@@ -1090,8 +1077,6 @@ def receipt_proof_upload(request):
 def receipt_process_ocr(request, pk):
     """
     Lancer/relancer le traitement OCR sur un justificatif.
-    
-    Requirements: 17.4
     """
     proof = get_object_or_404(ReceiptProof, pk=pk)
     

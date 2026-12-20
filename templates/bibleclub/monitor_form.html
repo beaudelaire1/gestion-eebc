@@ -10,7 +10,7 @@
             <div class="card">
                 <div class="card-header">
                     <h5 class="card-title mb-0">
-                        <i class="fas fa-user-plus"></i> {{ title }}
+                        <i class="bi bi-person-plus"></i> {{ title }}
                     </h5>
                 </div>
                 <div class="card-body">
@@ -100,10 +100,10 @@
 
                         <div class="d-flex justify-content-between">
                             <a href="{% url 'bibleclub:monitor_list' %}" class="btn btn-secondary">
-                                <i class="fas fa-arrow-left"></i> Annuler
+                                <i class="bi bi-arrow-left"></i> Annuler
                             </a>
                             <button type="submit" class="btn btn-primary">
-                                <i class="fas fa-save"></i> {{ submit_text }}
+                                <i class="bi bi-floppy"></i> {{ submit_text }}
                             </button>
                         </div>
                     </form>
@@ -112,7 +112,7 @@
 
             {% if not available_users and not monitor %}
                 <div class="alert alert-warning mt-3">
-                    <i class="fas fa-exclamation-triangle"></i>
+                    <i class="bi bi-exclamation-triangle"></i>
                     <strong>Aucun utilisateur disponible</strong><br>
                     Tous les utilisateurs actifs sont déjà moniteurs. 
                     Vous devez d'abord créer de nouveaux utilisateurs ou désactiver des moniteurs existants.

@@ -2,11 +2,12 @@
 
 from django import forms
 from apps.core.forms import EnhancedModelForm, make_field_searchable
+from apps.core.health_consent import HealthConsentFormMixin
 from apps.members.models import Member
 from .models import YoungMember, YouthGroup, YouthEvent, YouthAttendance
 
 
-class YoungMemberForm(EnhancedModelForm):
+class YoungMemberForm(HealthConsentFormMixin, EnhancedModelForm):
     """Formulaire de création / édition d'un jeune."""
 
     class Meta:
@@ -79,6 +80,7 @@ class YoungMemberForm(EnhancedModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        self.clean_health_consent_fields(cleaned_data)
         is_baptized = cleaned_data.get('is_baptized')
         baptism_date = cleaned_data.get('baptism_date')
 
@@ -92,6 +94,15 @@ class YoungMemberForm(EnhancedModelForm):
             self.add_error('pickup_address', "L'adresse de ramassage est requise si le transport est demandé.")
 
         return cleaned_data
+
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        self.apply_health_consent(instance)
+        if commit:
+            instance.save()
+            self.save_m2m()
+        return instance
 
 
 class YouthGroupForm(EnhancedModelForm):

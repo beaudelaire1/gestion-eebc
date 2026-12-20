@@ -608,7 +608,8 @@ if DEBUG:
 # Jazzmin theme and UI customization
 JAZZMIN_SETTINGS = {
     "site_title": "EEBC Admin",
-    "site_header": "Gestion Église Baptiste de Cayenne",
+    # Même dénomination que le site public et les reçus (apps/core/church.py).
+    "site_header": "Église Évangélique Baptiste de Cabassou",
     "site_brand": "EEBC",
     
     # Navigation customization

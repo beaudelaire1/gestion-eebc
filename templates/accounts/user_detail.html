@@ -14,15 +14,15 @@
                 </div>
                 <div class="btn-group" role="group">
                     <a href="{% url 'accounts:user_update' user_detail.id %}" class="btn btn-primary">
-                        <i class="fas fa-edit"></i> Modifier
+                        <i class="bi bi-pencil"></i> Modifier
                     </a>
                     {% if not user_detail.is_active %}
                         <button type="button" class="btn btn-success" onclick="activateUser({{ user_detail.id }})">
-                            <i class="fas fa-check"></i> Réactiver
+                            <i class="bi bi-check-lg"></i> Réactiver
                         </button>
                     {% endif %}
                     <a href="{% url 'accounts:user_delete' user_detail.id %}" class="btn btn-danger">
-                        <i class="fas fa-trash"></i> Supprimer
+                        <i class="bi bi-trash"></i> Supprimer
                     </a>
                 </div>
             </div>
@@ -41,7 +41,7 @@
                     <div class="card">
                         <div class="card-header">
                             <h5 class="card-title mb-0">
-                                <i class="fas fa-user"></i> Informations personnelles
+                                <i class="bi bi-person"></i> Informations personnelles
                             </h5>
                         </div>
                         <div class="card-body">
@@ -64,7 +64,7 @@
                                     <div class="mb-3">
                                         <label class="form-label text-muted">Email</label>
                                         <p class="fw-bold">
-                                            <i class="fas fa-envelope text-muted me-2"></i>
+                                            <i class="bi bi-envelope text-muted me-2"></i>
                                             {{ user_detail.email }}
                                         </p>
                                     </div>
@@ -73,7 +73,7 @@
                                     <div class="mb-3">
                                         <label class="form-label text-muted">Téléphone</label>
                                         <p class="fw-bold">
-                                            <i class="fas fa-phone text-muted me-2"></i>
+                                            <i class="bi bi-telephone text-muted me-2"></i>
                                             {{ user_detail.phone|default:"Non renseigné" }}
                                         </p>
                                     </div>
@@ -91,7 +91,7 @@
                     <div class="card">
                         <div class="card-header">
                             <h5 class="card-title mb-0">
-                                <i class="fas fa-info-circle"></i> Statut
+                                <i class="bi bi-info-circle"></i> Statut
                             </h5>
                         </div>
                         <div class="card-body">
@@ -122,7 +122,7 @@
                             {% if user_detail.is_admin %}
                                 <div class="mb-3">
                                     <span class="badge bg-warning">
-                                        <i class="fas fa-crown"></i> Administrateur
+                                        <i class="bi bi-award"></i> Administrateur
                                     </span>
                                 </div>
                             {% endif %}
@@ -130,7 +130,7 @@
                             {% if stats.must_change_password %}
                                 <div class="mb-3">
                                     <span class="badge bg-info">
-                                        <i class="fas fa-key"></i> Doit changer son mot de passe
+                                        <i class="bi bi-key"></i> Doit changer son mot de passe
                                     </span>
                                 </div>
                             {% endif %}
@@ -140,7 +140,7 @@
                     <div class="card mt-3">
                         <div class="card-header">
                             <h5 class="card-title mb-0">
-                                <i class="fas fa-clock"></i> Activité
+                                <i class="bi bi-clock"></i> Activité
                             </h5>
                         </div>
                         <div class="card-body">
@@ -164,16 +164,16 @@
                     <div class="card mt-3">
                         <div class="card-header">
                             <h5 class="card-title mb-0">
-                                <i class="fas fa-tools"></i> Actions
+                                <i class="bi bi-tools"></i> Actions
                             </h5>
                         </div>
                         <div class="card-body">
                             <div class="d-grid gap-2">
                                 <button type="button" class="btn btn-outline-primary btn-sm" onclick="resendInvitation({{ user_detail.id }})">
-                                    <i class="fas fa-envelope"></i> Renvoyer invitation
+                                    <i class="bi bi-envelope"></i> Renvoyer invitation
                                 </button>
                                 <button type="button" class="btn btn-outline-warning btn-sm" onclick="resetPassword({{ user_detail.id }})">
-                                    <i class="fas fa-key"></i> Réinitialiser mot de passe
+                                    <i class="bi bi-key"></i> Réinitialiser mot de passe
                                 </button>
                             </div>
                         </div>
@@ -183,7 +183,7 @@
 
             <div class="mt-3">
                 <a href="{% url 'accounts:user_list' %}" class="btn btn-secondary">
-                    <i class="fas fa-arrow-left"></i> Retour à la liste
+                    <i class="bi bi-arrow-left"></i> Retour à la liste
                 </a>
             </div>
         </div>

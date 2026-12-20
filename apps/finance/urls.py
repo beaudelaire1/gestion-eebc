@@ -69,6 +69,7 @@ urlpatterns = [
     path('budget-requests/', budget_views.budget_request_list, name='budget_request_list'),
     path('budget-requests/create/', budget_views.budget_request_create, name='budget_request_create'),
     path('budget-requests/<int:request_id>/', budget_views.budget_request_detail, name='budget_request_detail'),
+    path('budget-requests/<int:request_id>/review/', budget_views.budget_request_review, name='budget_request_review'),
 
     # Justificatifs avec OCR
     path('receipts/', views.receipt_proof_list, name='receipt_proof_list'),

@@ -126,8 +126,6 @@ def bibleclub_home(request):
 def attendance_chart_data(request):
     """
     API endpoint pour les données de graphique de présences.
-    
-    Requirements: 21.3, 21.4
     """
     months = int(request.GET.get('months', 12))
     

@@ -10,12 +10,12 @@
             <div class="card border-danger">
                 <div class="card-header bg-danger text-white">
                     <h5 class="card-title mb-0">
-                        <i class="fas fa-exclamation-triangle"></i> Confirmer la suppression
+                        <i class="bi bi-exclamation-triangle"></i> Confirmer la suppression
                     </h5>
                 </div>
                 <div class="card-body">
                     <div class="alert alert-warning">
-                        <i class="fas fa-warning"></i>
+                        <i class="bi bi-exclamation-triangle"></i>
                         <strong>Attention !</strong> Cette action est irréversible.
                     </div>
 
@@ -25,16 +25,16 @@
                         <div class="card-body">
                             <h6 class="card-title">{{ group.name }}</h6>
                             <p class="card-text">
-                                <i class="fas fa-calendar"></i> {{ meeting.date|date:"l d F Y" }}<br>
+                                <i class="bi bi-calendar"></i> {{ meeting.date|date:"l d F Y" }}<br>
                                 {% if meeting.start_time %}
-                                    <i class="fas fa-clock"></i> {{ meeting.start_time }}
+                                    <i class="bi bi-clock"></i> {{ meeting.start_time }}
                                     {% if meeting.end_time %} - {{ meeting.end_time }}{% endif %}<br>
                                 {% endif %}
                                 {% if meeting.topic %}
-                                    <i class="fas fa-comment"></i> {{ meeting.topic }}<br>
+                                    <i class="bi bi-chat"></i> {{ meeting.topic }}<br>
                                 {% endif %}
                                 {% if meeting.attendees_count %}
-                                    <i class="fas fa-users"></i> {{ meeting.attendees_count }} participant{{ meeting.attendees_count|pluralize }}
+                                    <i class="bi bi-people"></i> {{ meeting.attendees_count }} participant{{ meeting.attendees_count|pluralize }}
                                 {% endif %}
                             </p>
                         </div>
@@ -46,10 +46,10 @@
 
                     <div class="d-flex justify-content-between">
                         <a href="{% url 'groups:detail' group.pk %}" class="btn btn-secondary">
-                            <i class="fas fa-arrow-left"></i> Annuler
+                            <i class="bi bi-arrow-left"></i> Annuler
                         </a>
                         <button type="submit" form="deleteForm" class="btn btn-danger">
-                            <i class="fas fa-trash"></i> Confirmer la suppression
+                            <i class="bi bi-trash"></i> Confirmer la suppression
                         </button>
                     </div>
                 </div>

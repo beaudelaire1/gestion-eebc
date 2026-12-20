@@ -580,8 +580,6 @@ class AuditLogAdmin(admin.ModelAdmin):
     
     Permet de consulter les logs d'audit avec filtrage et recherche.
     Les entrées sont en lecture seule pour préserver l'intégrité des logs.
-    
-    Requirements: 8.5
     """
     
     list_display = [
@@ -696,8 +694,6 @@ class DatabaseBackupAdmin(admin.ModelAdmin):
     - Télécharger les sauvegardes
     - Déclencher une sauvegarde manuelle
     - Voir le statut des sauvegardes
-    
-    Requirements: 18.3
     """
     
     list_display = [

@@ -10,12 +10,12 @@
             <div class="card border-danger">
                 <div class="card-header bg-danger text-white">
                     <h5 class="card-title mb-0">
-                        <i class="fas fa-exclamation-triangle"></i> Confirmer la suppression
+                        <i class="bi bi-exclamation-triangle"></i> Confirmer la suppression
                     </h5>
                 </div>
                 <div class="card-body">
                     <div class="alert alert-warning">
-                        <i class="fas fa-warning"></i>
+                        <i class="bi bi-exclamation-triangle"></i>
                         <strong>Attention !</strong> Cette action aura des conséquences importantes.
                     </div>
 
@@ -25,11 +25,11 @@
                         <div class="card-body">
                             <h6 class="card-title">{{ user_detail.get_full_name }}</h6>
                             <p class="card-text">
-                                <i class="fas fa-envelope"></i> {{ user_detail.email }}<br>
+                                <i class="bi bi-envelope"></i> {{ user_detail.email }}<br>
                                 {% if user_detail.phone %}
-                                    <i class="fas fa-phone"></i> {{ user_detail.phone }}<br>
+                                    <i class="bi bi-telephone"></i> {{ user_detail.phone }}<br>
                                 {% endif %}
-                                <i class="fas fa-user-tag"></i> 
+                                <i class="bi bi-person-badge"></i> 
                                 {% if user_detail.roles %}
                                     {% for role in user_detail.roles %}{{ role|capfirst }}{% if not forloop.last %}, {% endif %}{% endfor %}
                                 {% else %}
@@ -41,7 +41,7 @@
 
                     {% if dependencies %}
                         <div class="alert alert-info">
-                            <i class="fas fa-info-circle"></i>
+                            <i class="bi bi-info-circle"></i>
                             <strong>Dépendances détectées :</strong>
                             <ul class="mb-0 mt-2">
                                 {% for dependency in dependencies %}
@@ -53,7 +53,7 @@
 
                     {% if is_last_admin %}
                         <div class="alert alert-danger">
-                            <i class="fas fa-ban"></i>
+                            <i class="bi bi-slash-circle"></i>
                             <strong>Impossible !</strong> Cet utilisateur est le dernier administrateur actif. 
                             Vous devez d'abord créer un autre administrateur.
                         </div>
@@ -91,11 +91,11 @@
 
                     <div class="d-flex justify-content-between">
                         <a href="{% url 'accounts:user_detail' user_detail.id %}" class="btn btn-secondary">
-                            <i class="fas fa-arrow-left"></i> Annuler
+                            <i class="bi bi-arrow-left"></i> Annuler
                         </a>
                         {% if not is_last_admin %}
                             <button type="submit" form="deleteForm" class="btn btn-danger">
-                                <i class="fas fa-trash"></i> Confirmer l'action
+                                <i class="bi bi-trash"></i> Confirmer l'action
                             </button>
                         {% endif %}
                     </div>

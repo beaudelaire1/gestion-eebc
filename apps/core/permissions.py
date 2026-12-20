@@ -24,8 +24,6 @@ def log_access_denied(request, required_roles, view_name=''):
         request: La requête HTTP
         required_roles: Les rôles requis pour accéder à la vue
         view_name: Nom de la vue (optionnel)
-    
-    Requirements: 8.4
     """
     from apps.core.models import AuditLog
     

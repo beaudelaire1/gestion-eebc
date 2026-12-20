@@ -593,7 +593,7 @@ document.addEventListener('DOMContentLoaded', function() {
             
             // Ajouter des informations supplémentaires si disponibles
             if (event.extendedProps.location) {
-                tooltipContent += '\n📍 ' + event.extendedProps.location;
+                tooltipContent += '\nLieu : ' + event.extendedProps.location;
             }
             
             info.el.setAttribute('title', tooltipContent);

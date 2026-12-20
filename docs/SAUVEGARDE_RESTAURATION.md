@@ -1,10 +1,49 @@
-# Sauvegarde et restauration PostgreSQL (production Coolify)
+# Sauvegarde et restauration (production Coolify) — règle 3-2-1
 
 Ce document est la référence unique pour sauvegarder et restaurer la base de
-données EEBC en production. Il doit permettre de restaurer la base sans
+données et les médias EEBC en production. Il doit permettre de restaurer la base sans
 l'auteur de ce document.
 
 Public : la personne qui administre le VPS netcup/Coolify.
+
+---
+
+## 0. Règle 3-2-1-1-0 : ce qui est exigé
+
+Les données d'un précédent serveur ont été perdues faute de sauvegarde. Cette
+section fixe l'exigence ; le reste du document dit comment la tenir.
+
+| Exigence | Mise en œuvre | Preuve attendue |
+|---|---|---|
+| **3** copies de chaque donnée | base en service + dump local Coolify + copie chiffrée chez le fournisseur S3 n° 1 + copie chiffrée chez le fournisseur S3 n° 2 (4 copies pour la base) ; pour les médias : stockage de production + archive locale + les deux S3 | onglet **Executions** de Coolify, `/var/log/eebc-backup.log` |
+| **2** supports différents | disque du VPS (bloc) + stockage objet S3 | — |
+| **1** copie hors site | deux, chez **deux fournisseurs distincts de netcup et entre eux**, avec des comptes et des clés distincts | `backup_encrypt_upload.sh` échoue si la seconde destination manque |
+| **1** copie immuable | Object Lock en mode COMPLIANCE (`BACKUP_OBJECT_LOCK_DAYS=30`) : ni une erreur, ni un rançongiciel, ni le détenteur des clés ne peut effacer une sauvegarde avant 30 jours | réglage du bucket + en-tête `x-amz-object-lock-retain-until-date` |
+| **0** erreur à la restauration | contrôle **automatique mensuel** qui télécharge la dernière copie hors site, la déchiffre et la restaure dans une base jetable (`deploy/verify_offsite_backup.sh`) + exercice manuel trimestriel chronométré | sonde de restauration verte, journal § 8 |
+
+Objectifs de reprise, à inscrire au contrat avec l'église :
+
+- **RPO 1 h** : dump Coolify **toutes les heures** et copie hors site à chaque
+  dump. La base pèse quelques Mo : le coût est négligeable.
+- **RTO 4 h** : délai entre la décision de restaurer et le service rétabli,
+  mesuré lors de l'exercice trimestriel.
+
+Supervision : chaque script nourrit une sonde « homme mort »
+(Healthchecks.io ou Uptime Kuma, en mode *push*). Une sonde qui ne reçoit pas
+son ping à l'heure prévue alerte **le prestataire et un référent de l'église**
+par email et SMS. Une sauvegarde qui s'arrête en silence est le mode de panne
+le plus courant : c'est lui que la sonde rend visible.
+
+| Sonde | Variable | Période attendue | Tolérance |
+|---|---|---|---|
+| Copie hors site de la base | `BACKUP_HEALTHCHECK_URL` | 1 h | 30 min |
+| Copie hors site des médias | `BACKUP_MEDIA_HEALTHCHECK_URL` | 24 h | 2 h |
+| Contrôle de restauration | `BACKUP_RESTORE_HEALTHCHECK_URL` | 31 jours | 2 jours |
+
+En complément, activer les **snapshots netcup** hebdomadaires du VPS : ils
+couvrent ce que les dumps ne couvrent pas (configuration Coolify, proxy,
+pare-feu), mais ne remplacent aucune des copies ci-dessus (même fournisseur,
+cohérence « crash » seulement).
 
 ---
 
@@ -87,29 +126,30 @@ Constats de la revue, à connaître pour ne pas les réintroduire.
 | Donnée | Couvert ? | Par quoi |
 |---|---|---|
 | Base PostgreSQL (membres, familles, finances, documents, journaux d'audit) | **Oui** | Sauvegardes Coolify + copie chiffrée hors site |
-| Médias (photos, pièces jointes, PDF stockés) | **Non par ce mécanisme** | Cycle de vie propre : Cloudinary ou S3 selon `MEDIA_STORAGE_BACKEND` — voir ci-dessous |
+| Médias (photos, pièces jointes, PDF stockés) | **Oui** | `deploy/backup_media.sh` chaque nuit, mêmes deux destinations chiffrées — voir ci-dessous |
 | Redis (cache, sessions, file Celery) | **Non, volontairement** | Données reconstructibles. Conséquence d'une perte : déconnexion des sessions et tâches en file perdues, pas de perte de données métier |
-| Variables d'environnement et secrets | **Non** | À conserver dans un gestionnaire de mots de passe, hors VPS |
+| Variables d'environnement et secrets | **Hors scripts** | Export des variables Coolify et de `/etc/eebc-backup.env` dans un coffre (gestionnaire de mots de passe) partagé entre le prestataire et l'église, mis à jour à chaque changement |
 
-### Médias : à traiter séparément
+### Médias : sauvegardés à part, chaque nuit
 
 La base ne contient que les **chemins** des fichiers. Restaurer la base sans
 les médias donne une application cohérente avec des images et des pièces
-jointes manquantes.
+jointes manquantes. Cloudinary ou S3 assurent la durabilité de leurs disques,
+pas une protection contre une **suppression** côté EEBC ni contre la perte du
+compte.
 
-- `MEDIA_STORAGE_BACKEND=cloudinary` : les fichiers sont chez Cloudinary, qui
-  assure sa propre durabilité. Ce n'est pas une sauvegarde contre une
-  **suppression** (accidentelle ou malveillante) côté EEBC, ni contre la perte
-  du compte.
-- `MEDIA_STORAGE_BACKEND=s3` : les fichiers sont dans le bucket
-  `AWS_STORAGE_BUCKET_NAME`. Activer le **versioning** du bucket côté
-  fournisseur est le moyen le plus simple d'obtenir une protection contre la
-  suppression.
+`deploy/backup_media.sh` demande au conteneur web une archive de **tous les
+médias référencés par la base** (`manage.py export_media_archive`, qui lit le
+stockage configuré, Cloudinary ou S3), la garde en local (3 dernières), puis la
+chiffre et l'envoie vers les deux destinations S3, sous le préfixe
+`eebc/media`. L'archive contient un `MANIFEST.json` : nombre de fichiers
+référencés, archivés, et liste des fichiers **référencés mais introuvables**.
+Avec `--strict`, un seul fichier introuvable fait échouer la sauvegarde : c'est
+un incident de données à examiner, pas un détail.
 
-**Non couvert à ce jour, et assumé comme tel.** Une sauvegarde des médias n'est
-pas mise en place par ce travail. Elle doit l'être avant de considérer le plan
-de reprise complet. Le dire est préférable à laisser croire que « la sauvegarde
-est faite ».
+Restaurer les médias : déchiffrer l'archive (`openssl enc -d …`, voir § 6),
+l'extraire, puis recopier le dossier `media/` vers le stockage (Cloudinary :
+réimport ; S3 : `aws s3 sync media/ s3://<bucket>/<AWS_LOCATION>/`).
 
 ---
 
@@ -139,8 +179,8 @@ valide la connexion en listant le bucket.
 
 1. Ouvrir la ressource PostgreSQL du projet, onglet **Backups**.
 2. **+ Add** à côté de **Database backups**, saisir la fréquence, puis **Add
-   schedule**. Pour un serveur réglé sur `America/Cayenne`, `0 2 * * *` place
-   le dump à 2 h locales. **Vérifier le fuseau réel du serveur avant** : le
+   schedule**. Saisir `5 * * * *` : un dump à chaque heure, condition du RPO
+   d'une heure (§ 0). **Vérifier le fuseau réel du serveur** : le
    champ **Timezone** de Coolify est en lecture seule et indique ce qui sera
    réellement appliqué.
 3. Ouvrir le schedule, onglet **General** :
@@ -184,16 +224,81 @@ install -m 0600 /dev/null /etc/eebc-backup.env
 # puis renseigner /etc/eebc-backup.env (voir section 6)
 ```
 
-Crontab root, 45 minutes après le dump Coolify :
+Crontab root. Le dump Coolify est planifié **toutes les heures** (`5 * * * *`,
+champ *Frequency* du schedule) ; la copie chiffrée part 20 minutes après :
 
 ```cron
-45 2 * * * set -a; . /etc/eebc-backup.env; set +a; /usr/local/sbin/backup_encrypt_upload.sh >> /var/log/eebc-backup.log 2>&1
+25 * * * * set -a; . /etc/eebc-backup.env; set +a; /usr/local/sbin/backup_encrypt_upload.sh >> /var/log/eebc-backup.log 2>&1
 ```
+
+Avec une copie par heure, réduire la fraîcheur tolérée : `BACKUP_MAX_AGE_HOURS=2`.
 
 Le script sort en code non nul à la moindre anomalie : dump absent, dump de
 moins de 4 Ko, dump vieux de plus de 2 jours, chiffrement non réversible, ou
 taille distante différente de la locale. C'est ce code de retour qu'il faut
 surveiller — pas la présence du fichier.
+
+### 4.4 Programmer la sauvegarde des médias
+
+```bash
+install -m 0750 /chemin/du/depot/deploy/backup_media.sh /usr/local/sbin/
+```
+
+Ajouter `EEBC_WEB_CONTAINER=<nom du conteneur web>` à `/etc/eebc-backup.env`.
+Le nom change à chaque redéploiement Coolify si la ressource est recréée :
+le vérifier après une modification de la ressource.
+
+```cron
+15 3 * * * set -a; . /etc/eebc-backup.env; set +a; /usr/local/sbin/backup_media.sh >> /var/log/eebc-backup.log 2>&1
+```
+
+### 4.5 Créer la seconde destination et l'immuabilité
+
+1. Chez un **second fournisseur** S3 compatible, distinct de netcup et du
+   premier (par exemple l'un chez Scaleway ou OVH Object Storage, l'autre chez
+   Backblaze B2 ou Wasabi, régions UE), créer un bucket privé **avec Object
+   Lock activé à la création** (il ne s'active pas après coup chez la plupart
+   des fournisseurs). Faire de même sur le bucket principal si possible.
+2. Clés d'accès limitées à ce bucket, **sans droit de modifier la
+   configuration Object Lock**.
+3. Règle de cycle de vie : supprimer les versions de plus de 400 jours. Avec
+   `BACKUP_OBJECT_LOCK_DAYS=30`, c'est cette règle, et non le script, qui
+   purge.
+4. Renseigner dans `/etc/eebc-backup.env` :
+
+```sh
+BACKUP_S3_SECONDARY_BUCKET='eebc-backups-b'
+BACKUP_S3_SECONDARY_ENDPOINT='https://...'
+BACKUP_S3_SECONDARY_REGION='...'
+BACKUP_S3_SECONDARY_ACCESS_KEY_ID='...'
+BACKUP_S3_SECONDARY_SECRET_ACCESS_KEY='...'
+BACKUP_OBJECT_LOCK_DAYS=30
+```
+
+### 4.6 Brancher les sondes et le contrôle mensuel
+
+1. Créer les trois sondes du § 0 et renseigner leurs URLs :
+
+```sh
+BACKUP_HEALTHCHECK_URL='https://hc-ping.com/<uuid-base>'
+BACKUP_MEDIA_HEALTHCHECK_URL='https://hc-ping.com/<uuid-medias>'
+BACKUP_RESTORE_HEALTHCHECK_URL='https://hc-ping.com/<uuid-restauration>'
+EEBC_PG_CONTAINER='<conteneur PostgreSQL>'
+```
+
+2. Installer et planifier le contrôle de restauration :
+
+```bash
+install -m 0750 /chemin/du/depot/deploy/verify_offsite_backup.sh /chemin/du/depot/deploy/restore_postgres_check.sh /usr/local/sbin/
+```
+
+```cron
+30 4 1 * * set -a; . /etc/eebc-backup.env; set +a; /usr/local/sbin/verify_offsite_backup.sh >> /var/log/eebc-backup.log 2>&1
+```
+
+Le contrôle télécharge la dernière copie de la destination **secondaire**
+(celle qui reste quand tout le reste est perdu), la déchiffre, la restaure dans
+`eebc_restore_monthly`, vérifie le schéma Django, puis supprime la base.
 
 ---
 
@@ -207,6 +312,8 @@ Décidée explicitement, pas laissée par défaut.
 | VPS (Coolify) | **Maximum storage (GB)** | 5 | Garde-fou : un disque plein casse PostgreSQL *et* les sauvegardes |
 | S3 (Coolify) | **Days to keep** | 30 | Copie hors VPS non chiffrée, gardée courte |
 | S3 (copie chiffrée) | `BACKUP_REMOTE_RETENTION_DAYS` | 90 | Une corruption ou une suppression de données peut n'être découverte que des semaines plus tard |
+| S3 n° 1 et n° 2 (copies chiffrées, Object Lock) | `BACKUP_OBJECT_LOCK_DAYS` + cycle de vie | 30 j immuables, 400 j conservés | L'immuabilité couvre l'erreur humaine et le rançongiciel ; la conservation longue couvre la corruption découverte tard |
+| VPS (archives médias) | `MEDIA_LOCAL_KEEP` | 3 | Restauration rapide sans saturer le disque |
 
 La rétention distante est volontairement plus longue que la locale : une
 suppression de données découverte tardivement doit encore avoir une copie saine
@@ -452,17 +559,17 @@ restauration dans `PRODUCTION_CHECKLIST_COOLIFY.md`.
 
 ## 9. Risques résiduels
 
-1. **Les médias ne sont pas sauvegardés** par ce mécanisme (§ 3). À traiter.
-2. **La copie S3 de Coolify est en clair.** Tant que l'option 1 de la section 6
-   est en place, un dump lisible est présent chez un tiers.
-3. **La passphrase vit sur le VPS.** Une compromission root donne accès aux
-   sauvegardes chiffrées (§ 6).
-4. **Aucune supervision automatique des échecs.** Le code de retour du cron
-   n'est lu par personne tant qu'une alerte n'est pas branchée sur
-   `/var/log/eebc-backup.log` ou sur l'échec du cron. Une sauvegarde silencieuse
-   qui s'arrête est le mode de panne le plus courant.
-5. **Le point de restauration vaut au mieux 24 h** (dump quotidien). Les
-   écritures de la journée entre le dernier dump et le sinistre sont perdues.
-   Monter la fréquence si ce n'est pas acceptable pour la finance.
-6. **Celery Beat reste interdit** : seule la partie sauvegarde du schedule
+1. **La copie S3 de Coolify est en clair.** Désactiver **Enable S3** dans
+   Coolify une fois les deux copies chiffrées vérifiées pendant une semaine :
+   elles la remplacent.
+2. **La passphrase vit sur le VPS.** Une compromission root donne accès aux
+   sauvegardes chiffrées (§ 6). L'Object Lock empêche en revanche leur
+   **destruction**, même avec les clés.
+3. **Les scripts ne sont prouvés qu'en simulation** (faux client `aws`, faux
+   `docker`) : envoi, verrou et rotation doivent être constatés sur le VPS
+   réel, puis la case cochée dans la checklist.
+4. **Le nom des conteneurs Coolify peut changer** lors d'une recréation de
+   ressource : la sonde le révèle (échec du script), mais il faut mettre à jour
+   `/etc/eebc-backup.env`.
+5. **Celery Beat reste interdit** : seule la partie sauvegarde du schedule
    historique a été revue (§ 1).

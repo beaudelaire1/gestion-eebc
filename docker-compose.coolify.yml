@@ -96,6 +96,10 @@ x-app-environment: &app-environment
   META_WHATSAPP_ANNOUNCEMENT_TEMPLATE: "${META_WHATSAPP_ANNOUNCEMENT_TEMPLATE:-}"
   META_WHATSAPP_TEMPLATE_LANGUAGE: "${META_WHATSAPP_TEMPLATE_LANGUAGE:-fr}"
 
+  # Notifications push de l'app mobile (apps/communication/push.py). Contenu
+  # JSON du compte de service Firebase. Vide : aucun push n'est tenté.
+  FIREBASE_SERVICE_ACCOUNT_JSON: "${FIREBASE_SERVICE_ACCOUNT_JSON:-}"
+
   TURNSTILE_SITE_KEY: "${TURNSTILE_SITE_KEY:-}"
   TURNSTILE_SECRET_KEY: "${TURNSTILE_SECRET_KEY:-}"
 
