@@ -5,6 +5,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.sitemaps.views import sitemap
+from django.shortcuts import redirect
 from django.urls import include, path
 from django.templatetags.static import static as static_url
 from django.views.generic import RedirectView, TemplateView
@@ -15,9 +16,20 @@ from apps.finance import views as views_finance
 from apps.members.admin_views import members_map_data, members_map_view
 from apps.worship.confirmation_views import confirm_role, decline_role
 
+
+def favicon(request):
+    """Renvoie vers le favicon des fichiers statiques.
+
+    L'URL est calculée à la requête : au chargement du module, le manifeste des
+    fichiers statiques n'existe pas encore pendant le build Docker, et
+    ``static()`` y lèverait une erreur qui bloque ``manage.py check``.
+    Redirection temporaire, car le nom haché change à chaque déploiement.
+    """
+    return redirect(static_url('favicon.ico'))
+
 urlpatterns = [
     # Les navigateurs demandent /favicon.ico à la racine, quelle que soit la page.
-    path('favicon.ico', RedirectView.as_view(url=static_url('favicon.ico'), permanent=True)),
+    path('favicon.ico', favicon),
     # Compatibilité avec les emails envoyés avant le montage des comptes sous /app/.
     # query_string conserve le token personnel lors de la redirection.
     path(

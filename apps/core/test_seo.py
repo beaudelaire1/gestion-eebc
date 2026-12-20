@@ -209,3 +209,11 @@ def test_geo_meta_escapes_the_site_city(rf, church):
 
     assert '<script>' not in html
     assert 'content="Cayenne&quot;&gt;&lt;script&gt;' in html
+
+
+def test_favicon_redirects_to_the_static_file(client, church):
+    """/favicon.ico renvoie vers le fichier statique, calculé à la requête."""
+    response = client.get('/favicon.ico')
+
+    assert response.status_code == 302
+    assert response['Location'].endswith('favicon.ico')
