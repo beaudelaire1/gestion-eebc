@@ -225,7 +225,9 @@ def _get_column_descriptions(import_type):
             'Adresse postale', 'Ville', 'Code postal',
             'Nom du contact d\'urgence', 'Téléphone d\'urgence', 'Allergies connues',
             'Notes médicales', 'Besoin de transport (oui/non)', 'Adresse de ramassage',
-            'Notes diverses'
+            'Notes diverses',
+            'Nom de la tranche (classe explicite)', 'Âge minimum de la tranche',
+            'Âge maximum de la tranche', 'Salle de la classe', 'Capacité de la classe'
         ]
     elif import_type == 'young_members':
         return [
@@ -252,7 +254,9 @@ def _get_required_columns(import_type):
                    'Non', 'Non', 'Non', 'Non', 'Non', 'Non']
     elif import_type == 'children':
         required = ['Oui', 'Oui', 'Oui', 'Oui', 'Oui', 'Oui', 'Non', 'Non', 'Non', 'Non',
-                   'Non', 'Non', 'Non', 'Non', 'Non', 'Non', 'Non', 'Non', 'Non', 'Non']
+                   'Non', 'Non', 'Non', 'Non', 'Non', 'Non', 'Non', 'Non', 'Non', 'Non',
+                    'Si classe explicite', 'Si classe explicite', 'Si classe explicite',
+                    'Si classe explicite', 'Si classe explicite']
     elif import_type == 'young_members':
         required = ['Oui', 'Oui', 'Oui', 'Non', 'Non', 'Non',
                    'Non', 'Non', 'Non',
@@ -281,7 +285,8 @@ def _get_column_formats(import_type):
         return [
             'Texte', 'Texte', 'JJ/MM/AAAA', 'M ou F', 'Texte', 'Téléphone', 'Email',
             'Texte', 'Téléphone', 'Email', 'Texte', 'Texte', 'Texte',
-            'Texte', 'Téléphone', 'Texte', 'Texte', 'oui/non', 'Texte', 'Texte'
+            'Texte', 'Téléphone', 'Texte', 'Texte', 'oui/non', 'Texte', 'Texte',
+            'Texte', 'Entier', 'Entier', 'Texte', 'Entier'
         ]
     elif import_type == 'young_members':
         return [

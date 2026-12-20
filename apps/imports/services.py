@@ -364,15 +364,19 @@ class ExcelImportService:
             if not child_data.get(field):
                 raise ValidationError(f"Champ obligatoire manquant: {field}")
         
-        # Assigner à une classe selon l'âge
+        # Priorité à la classe explicitement fournie par le fichier.
         birth_date = child_data['date_of_birth']
-        age = (date.today() - birth_date).days // 365
-        
-        age_group = AgeGroup.objects.filter(min_age__lte=age, max_age__gte=age).first()
-        if age_group:
-            bible_class = BibleClass.objects.filter(age_group=age_group, is_active=True).first()
-            if bible_class:
-                child_data['bible_class'] = bible_class
+        bible_class = self._resolve_explicit_child_class(row, birth_date, row_warnings)
+        if bible_class is not None:
+            child_data['bible_class'] = bible_class
+        else:
+            # Compatibilité avec les anciens fichiers sans description de classe.
+            age = (date.today() - birth_date).days // 365
+            age_group = AgeGroup.objects.filter(min_age__lte=age, max_age__gte=age).first()
+            if age_group:
+                bible_class = BibleClass.objects.filter(age_group=age_group, is_active=True).first()
+                if bible_class:
+                    child_data['bible_class'] = bible_class
         
         existing_child = Child.objects.filter(
             first_name__iexact=child_data['first_name'],
@@ -391,6 +395,88 @@ class ExcelImportService:
             self.created_count += 1
             self.successes.append(f"Ligne {row_number}: {child.full_name} créé")
     
+        for warning in row_warnings:
+            self.warnings.append(f"Ligne {row_number}: {warning}")
+
+    def _resolve_explicit_child_class(self, row, birth_date, row_warnings):
+        """Résout/crée une classe explicitement décrite dans la ligne importée.
+
+        Les anciennes lignes sans les cinq colonnes restent compatibles avec
+        l'affectation automatique par âge. Une description partielle est refusée.
+        """
+        fields = ('classe_nom', 'classe_age_min', 'classe_age_max', 'classe_salle', 'classe_capacite')
+        values = {
+            field: row[field] if field in row and pd.notna(row[field]) else None
+            for field in fields
+        }
+        provided = {field for field, value in values.items() if value is not None and str(value).strip()}
+        if not provided:
+            return None
+        missing = [field for field in fields if field not in provided]
+        if missing:
+            raise ValidationError("Classe incomplète : " + ", ".join(missing))
+
+        name = str(values['classe_nom']).strip()
+        room = str(values['classe_salle']).strip()
+        if len(name) > 50 or len(room) > 50:
+            raise ValidationError("Nom de tranche et salle : 50 caractères maximum.")
+
+        def integer(field):
+            try:
+                value = float(values[field])
+                if not value.is_integer():
+                    raise ValueError()
+                return int(value)
+            except (TypeError, ValueError, OverflowError):
+                raise ValidationError(f"{field} doit être un nombre entier.")
+
+        min_age = integer('classe_age_min')
+        max_age = integer('classe_age_max')
+        capacity = integer('classe_capacite')
+        if not 0 <= min_age < max_age <= 120:
+            raise ValidationError("La tranche d'âge doit respecter 0 ≤ âge minimum < âge maximum ≤ 120.")
+        if not 1 <= capacity <= 2147483647:
+            raise ValidationError("La capacité doit être un entier positif.")
+
+        # Une tranche nommée est une identité métier : ne pas modifier
+        # silencieusement les bornes d'une tranche existante.
+        groups = list(AgeGroup.objects.select_for_update().filter(name__iexact=name)[:2])
+        if len(groups) > 1:
+            raise ValidationError(f"Plusieurs tranches portent le nom « {name} ».")
+        if groups:
+            group = groups[0]
+            if (group.min_age, group.max_age) != (min_age, max_age):
+                raise ValidationError(f"La tranche « {name} » existe avec des âges différents.")
+        else:
+            group = AgeGroup.objects.create(name=name, min_age=min_age, max_age=max_age)
+
+        classes = list(BibleClass.objects.select_for_update().filter(
+            age_group=group, room__iexact=room
+        )[:2])
+        if len(classes) > 1:
+            raise ValidationError(f"Plusieurs classes correspondent à « {name} - {room} ».")
+        if classes:
+            bible_class = classes[0]
+            if not bible_class.is_active:
+                raise ValidationError(f"La classe « {name} - {room} » est inactive.")
+            if bible_class.max_capacity != capacity:
+                row_warnings.append(
+                    f"Capacité existante conservée : {bible_class.max_capacity} "
+                    f"(fichier : {capacity}) pour « {name} - {room} »."
+                )
+        else:
+            bible_class = BibleClass.objects.create(
+                age_group=group, room=room, max_capacity=capacity, is_active=True
+            )
+
+        today = date.today()
+        age = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
+        if not min_age <= age <= max_age:
+            row_warnings.append(
+                f"Âge {age} ans hors tranche {min_age}-{max_age} : classe explicite conservée."
+            )
+        return bible_class
+
     def _import_young_members(self):
         """Importe les jeunes depuis un fichier Excel."""
         with self.import_log.file_path.open('rb') as file_obj:
@@ -662,7 +748,12 @@ def generate_template_excel(import_type):
             'notes_medicales': ['', 'Asthme léger'],  # Valeur vide pour le premier
             'besoin_transport': ['oui', 'non'],
             'adresse_ramassage': ['123 Rue de la Paix', ''],  # Valeur vide pour le second
-            'notes': ['Enfant calme', 'Très active']
+            'notes': ['Enfant calme', 'Très active'],
+            'classe_nom': ['Classe des 10-12 ans', 'Pré-ados'],
+            'classe_age_min': [10, 13],
+            'classe_age_max': [12, 15],
+            'classe_salle': ['Salle 10-12', 'Salle pré-ados'],
+            'classe_capacite': [30, 30]
         }
     elif import_type == 'young_members':
         sample_data = {
