@@ -2,6 +2,10 @@ from django.db import models
 from django.conf import settings
 from django.utils import timezone
 
+from apps.documents.storage import document_storage
+
+from .engagement import engagement_upload_to
+
 
 class AgeGroup(models.Model):
     """
@@ -123,7 +127,18 @@ class Child(models.Model):
         verbose_name="Genre"
     )
     photo = models.ImageField(upload_to='bibleclub/children/', blank=True, null=True, verbose_name="Photo")
-    
+
+    # Fiche d'engagement signée, toujours conservée en PDF (voir engagement.py)
+    engagement_form = models.FileField(
+        upload_to=engagement_upload_to,
+        storage=document_storage,
+        blank=True,
+        verbose_name="Fiche d'engagement",
+    )
+    engagement_form_uploaded_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="Fiche d'engagement reçue le"
+    )
+
     # Classe
     bible_class = models.ForeignKey(
         BibleClass,
@@ -175,6 +190,11 @@ class Child(models.Model):
     # Informations médicales
     allergies = models.TextField(blank=True, verbose_name="Allergies")
     medical_notes = models.TextField(blank=True, verbose_name="Notes médicales")
+    health_consent_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="Accord santé donné le",
+        help_text="Accord du responsable légal pour conserver allergies et notes médicales (RGPD art. 9).",
+    )
+    health_consent_by = models.CharField(max_length=200, blank=True, verbose_name="Accord santé donné par")
     
     # Transport
     needs_transport = models.BooleanField(default=False, verbose_name="Besoin de transport")

@@ -10,6 +10,8 @@ from django.contrib.auth import login, authenticate
 from django.contrib import messages
 from django.http import JsonResponse
 
+from .two_factor_policy import requires_2fa_enrollment
+
 
 class TwoFactorSetupView(LoginRequiredMixin, TemplateView):
     """Configuration de la 2FA."""
@@ -19,15 +21,19 @@ class TwoFactorSetupView(LoginRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         user = self.request.user
         
-        # Si pas encore de secret, en générer un
-        if not user.two_factor_secret:
-            backup_codes = user.setup_two_factor()
-            context['backup_codes'] = backup_codes
+        # Tant que la 2FA n'est pas active, chaque visite affiche le QR code
+        # (secret stable) et une série de codes de secours utilisables : c'est
+        # la seule page où l'utilisateur peut encore les lire.
+        if not user.two_factor_enabled:
+            context['backup_codes'] = user.start_two_factor_enrollment()
             context['show_backup_codes'] = True
         
         context['qr_code'] = user.get_totp_qr_code()
         context['secret'] = user.two_factor_secret
         context['is_enabled'] = user.two_factor_enabled
+        # Le middleware a pu rediriger l'utilisateur jusqu'ici. La page doit le
+        # dire, sinon il ne comprend pas pourquoi il ne peut plus rien ouvrir.
+        context['enrollment_required'] = requires_2fa_enrollment(user)
         
         return context
     

@@ -1,0 +1,11 @@
+<section class="doc-heading doc-invitation__head">
+    <div class="doc-ornament"><span></span></div>
+    <div class="doc-kicker">{{ theme.kind_label }}</div>
+    <h1 class="doc-invitation__title">{{ doc.title }}</h1>
+    {% if doc.subject %}<p class="doc-invitation__sub">{{ doc.subject }}</p>{% endif %}
+    {% if doc.recipient_name %}<p class="doc-invitation__to">{{ theme.recipient_label }} <strong>{{ doc.recipient_name }}</strong></p>{% endif %}
+    <div class="doc-ornament"><span></span></div>
+</section>
+
+{% include 'documents/generated/_body.html' %}
+{% include 'documents/generated/_signature.html' with variant='center' show_place=False %}

@@ -3,7 +3,8 @@ import os
 from django.apps import AppConfig
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.utils.safestring import mark_safe
+
+from gestion_eebc.runtime_env import is_static_asset_build
 
 
 class CoreConfig(AppConfig):
@@ -28,10 +29,13 @@ class CoreConfig(AppConfig):
         )
 
         settings_module = os.environ.get('DJANGO_SETTINGS_MODULE', '')
-        is_production = settings_module.endswith('.prod')
+        static_build = is_static_asset_build()
+        is_production_runtime = settings_module.endswith('.prod') and not static_build
 
-        # Security counters must be shared between Gunicorn workers in prod.
-        if is_production:
+        # Security counters must be shared between Gunicorn/Celery workers in
+        # production runtime. collectstatic is an immutable build operation and
+        # deliberately has no dependency on Redis.
+        if is_production_runtime:
             backend = settings.CACHES.get('default', {}).get('BACKEND', '')
             if 'locmem' in backend.lower():
                 raise ImproperlyConfigured(
@@ -39,49 +43,53 @@ class CoreConfig(AppConfig):
                     'LocMemCache cannot provide reliable rate limiting across workers.'
                 )
 
-        # Forwarded client addresses are trusted only from explicitly configured
-        # reverse proxies. CIDR notation is supported, e.g. 10.0.0.0/8.
-        proxy_env = os.environ.get('TRUSTED_PROXY_IPS', '').strip()
-        if proxy_env:
-            settings.TRUSTED_PROXY_IPS = [
-                value.strip() for value in proxy_env.split(',') if value.strip()
-            ]
-        elif is_production:
-            raise ImproperlyConfigured(
-                'Configure TRUSTED_PROXY_IPS with the IP/CIDR of the reverse proxy. '
-                'X-Forwarded-For is intentionally ignored without this trust boundary.'
-            )
+        # Client IP trust is a runtime concern. During collectstatic there is no
+        # inbound request path, so proxy configuration must not gate the build.
+        if static_build:
+            settings.TRUSTED_PROXY_IPS = []
         else:
-            settings.TRUSTED_PROXY_IPS = ['127.0.0.1/32', '::1/128']
+            proxy_env = os.environ.get('TRUSTED_PROXY_IPS', '').strip()
+            trusted_header = str(
+                getattr(settings, 'TRUSTED_CLIENT_IP_HEADER', '') or ''
+            ).strip()
+
+            if trusted_header and trusted_header != 'HTTP_CF_CONNECTING_IP':
+                raise ImproperlyConfigured(
+                    'Unsupported TRUSTED_CLIENT_IP_HEADER. '
+                    'Only HTTP_CF_CONNECTING_IP is accepted as a dedicated trusted header.'
+                )
+
+            if proxy_env:
+                settings.TRUSTED_PROXY_IPS = [
+                    value.strip() for value in proxy_env.split(',') if value.strip()
+                ]
+            elif is_production_runtime and not trusted_header:
+                raise ImproperlyConfigured(
+                    'Configure TRUSTED_CLIENT_IP_HEADER=HTTP_CF_CONNECTING_IP behind '
+                    'Cloudflare, or TRUSTED_PROXY_IPS with explicit reverse-proxy CIDRs. '
+                    'X-Forwarded-For is intentionally ignored without a trust boundary.'
+                )
+            elif is_production_runtime:
+                settings.TRUSTED_PROXY_IPS = []
+            else:
+                settings.TRUSTED_PROXY_IPS = ['127.0.0.1/32', '::1/128']
 
         from apps.core.security import get_trusted_client_ip
         from apps.core.middleware import RateLimitMiddleware, SessionTimeoutMiddleware
+
         RateLimitMiddleware._get_client_ip = staticmethod(get_trusted_client_ip)
         SessionTimeoutMiddleware._get_client_ip = staticmethod(get_trusted_client_ip)
 
         try:
             from apps.accounts.services import AuthenticationService
+
             AuthenticationService.get_client_ip = staticmethod(get_trusted_client_ip)
-        except Exception:
+        except ImportError:
             pass
 
         try:
             from apps.api import views as api_views
+
             api_views._get_client_ip = get_trusted_client_ip
-        except Exception:
-            pass
-
-        # Hotfix Jazzmin pagination: certaines versions appellent format_html sans args.
-        try:
-            from jazzmin.templatetags import jazzmin as jazzmin_tags
-
-            original_format_html = jazzmin_tags.format_html
-
-            def _safe_jazzmin_format_html(format_string, *args, **kwargs):
-                if not args and not kwargs:
-                    return mark_safe(format_string)
-                return original_format_html(format_string, *args, **kwargs)
-
-            jazzmin_tags.format_html = _safe_jazzmin_format_html
-        except Exception:
+        except ImportError:
             pass

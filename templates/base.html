@@ -1,9 +1,13 @@
+{% load role_tags %}
+{% load notification_tags %}
 {% load static %}
 <!DOCTYPE html>
 <html lang="fr">
 
 <head>
     <meta charset="UTF-8">
+    <link rel="icon" href="{% static 'favicon.ico' %}" sizes="48x48">
+    <link rel="icon" href="{% static 'icons/icon-192x192.png' %}" type="image/png" sizes="192x192">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}EEBC{% endblock %}</title>
 
@@ -32,10 +36,10 @@
     <!-- Skeleton Loaders -->
     <link rel="stylesheet" href="{% static 'css/skeletons.css' %}">
 
-    <!-- Components CSS -->
+    <!-- Components CSS (inclut la couche d'application des thèmes, ex theme-overrides.css) -->
     <link rel="stylesheet" href="{% static 'css/components.css' %}">
 
-    <!-- Themes CSS -->
+    <!-- Themes CSS (source unique des variables de thème, inclut le mapping sombre ex dark-mode.css) -->
     <link rel="stylesheet" href="{% static 'css/themes.css' %}">
 
     <!-- Theme Selector CSS -->
@@ -44,424 +48,535 @@
     <!-- Animated Verse Banner CSS -->
     <link rel="stylesheet" href="{% static 'css/animated-verse-banner.css' %}">
 
-    <!-- Dark Mode CSS (Legacy support) -->
-    <link rel="stylesheet" href="{% static 'css/dark-mode.css' %}">
+    <!-- Couche UX/accessibilité mutualisée (audit 2026-09) -->
+    <link rel="stylesheet" href="{% static 'css/eebc-ux.css' %}">
 
-    <!-- Theme Overrides CSS (Force theme application) -->
-    <link rel="stylesheet" href="{% static 'css/theme-overrides.css' %}">
+    <!-- Raffinement visuel : chargé en dernier pour corriger les jetons de thème -->
+    <link rel="stylesheet" href="{% static 'css/eebc-refined.css' %}">
 
     {% block extra_css %}{% endblock %}
 
     <!-- Theme initialization (prevent flash) -->
     <script>
         (function () {
+            // Nettoyage silencieux des anciennes clés de thème (ex. migration theme-fix.js)
+            ['theme', 'eebc_theme', 'dashboard-theme'].forEach(function (key) {
+                localStorage.removeItem(key);
+            });
             const theme = localStorage.getItem('eebc-theme') ||
                 (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'darkly' : 'default');
             document.documentElement.setAttribute('data-theme', theme);
         })();
     </script>
-
-    <!-- Theme Fix Script (temporary) -->
-    <script src="{% static 'js/theme-fix.js' %}" defer></script>
 </head>
 
 <body>
+    <!-- Lien d'évitement (WCAG 2.2 / RGAA) -->
+    <a class="skip-link" href="#main-content">Aller au contenu principal</a>
+
     <!-- Sidebar Overlay (mobile) -->
     <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()" aria-hidden="true"></div>
 
     <!-- Sidebar -->
-    <nav class="sidebar" id="sidebar">
+    <nav class="sidebar" id="sidebar" aria-label="Navigation principale de l’application">
         <button class="sidebar-close" type="button" onclick="closeSidebar()" aria-label="Fermer le menu latéral">
             <i class="bi bi-x-lg"></i>
         </button>
         <div class="sidebar__brand">
-            <h4 class="sidebar__brand-title" style="color:#ffffff !important;"><i class="bi bi-book-half me-2" style="color:#ffffff !important;"></i>EEBC</h4>
-            <small class="sidebar__brand-subtitle" style="color:#ffffff !important;">Système de Gestion</small>
+            <h4 class="sidebar__brand-title"><i class="bi bi-book-half me-2"></i>EEBC</h4>
+            <small class="sidebar__brand-subtitle">Système de Gestion</small>
         </div>
 
         <!-- Scrollable Sidebar Content -->
         <div class="sidebar__content">
-            <div class="nav-section">
-                <div class="nav-section__title">Principal</div>
+            <div class="nav-section" data-nav-section="principal">
+                <button type="button" class="nav-section__title"
+                        aria-expanded="true" aria-controls="nav-panel-principal">
+                    <span class="nav-section__label">Principal</span>
+                    <i class="bi bi-chevron-down nav-section__chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-section__panel" id="nav-panel-principal">
                 <nav class="nav flex-column">
-                    <a class="nav-link {% if request.resolver_match.url_name == 'home' %}nav-link--active{% endif %}"
-                        href="{% url 'dashboard:home' %}">
-                        <i class="bi bi-grid-1x2-fill nav-link__icon"></i>
-                        <span>Tableau de bord</span>
-                    </a>
-                    <a class="nav-link {% if 'events' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'events:calendar' %}">
-                        <i class="bi bi-calendar3 nav-link__icon"></i>
-                        <span>Calendrier</span>
-                    </a>
-                    <a class="nav-link" href="{% url 'public:home' %}" target="_blank">
-                        <i class="bi bi-globe nav-link__icon"></i>
-                        <span>Site public <i class="bi bi-box-arrow-up-right ms-1" style="font-size: 0.8em;"></i></span>
-                    </a>
-                </nav>
+                        <a class="nav-link {% if request.resolver_match.url_name == 'home' %}nav-link--active{% endif %}"
+                            href="{% url 'dashboard:home' %}">
+                            <i class="bi bi-grid-1x2-fill nav-link__icon"></i>
+                            <span>Tableau de bord</span>
+                        </a>
+                        <a class="nav-link {% if 'events' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'events:calendar' %}">
+                            <i class="bi bi-calendar3 nav-link__icon"></i>
+                            <span>Calendrier</span>
+                        </a>
+                        <a class="nav-link" href="{% url 'public:home' %}" target="_blank" rel="noopener noreferrer">
+                            <i class="bi bi-globe nav-link__icon"></i>
+                            <span>Site public <i class="bi bi-box-arrow-up-right ms-1 icon-xs"></i></span>
+                        </a>
+                    </nav>
+                </div>
             </div>
 
-            <div class="nav-section">
-                <div class="nav-section__title">Vie d'Église</div>
+            {% if not request.user|has_management_role %}
+            <div class="nav-section" data-nav-section="mes-services">
+                <button type="button" class="nav-section__title"
+                        aria-expanded="true" aria-controls="nav-panel-mes-services">
+                    <span class="nav-section__label">Mes services</span>
+                    <i class="bi bi-chevron-down nav-section__chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-section__panel" id="nav-panel-mes-services">
+                    <nav class="nav flex-column">
+                        <a class="nav-link {% if 'testimonies' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'public_cms:testimony_share' %}">
+                            <i class="bi bi-chat-quote-fill nav-link__icon"></i>
+                            <span>Partager un témoignage</span>
+                        </a>
+                        <a class="nav-link" href="{% url 'public:donation' %}" target="_blank" rel="noopener noreferrer">
+                            <i class="bi bi-heart-fill nav-link__icon"></i>
+                            <span>Faire un don <i class="bi bi-box-arrow-up-right ms-1 icon-xs"></i></span>
+                        </a>
+                    </nav>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="nav-section" data-nav-section="vie-d-eglise">
+                <button type="button" class="nav-section__title"
+                        aria-expanded="true" aria-controls="nav-panel-vie-d-eglise">
+                    <span class="nav-section__label">Vie d'Église</span>
+                    <i class="bi bi-chevron-down nav-section__chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-section__panel" id="nav-panel-vie-d-eglise">
                 <nav class="nav flex-column">
-                    <a class="nav-link {% if 'worship' in request.path and 'planning' not in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'worship:service_list' %}">
-                        <i class="bi bi-calendar-check-fill nav-link__icon"></i>
-                        <span>Cultes</span>
-                    </a>
-                    <a class="nav-link {% if 'planning' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'worship:schedule_list' %}">
-                        <i class="bi bi-calendar-month nav-link__icon"></i>
-                        <span>Planning mensuel</span>
-                    </a>
-                </nav>
+                        <a class="nav-link {% if 'worship' in request.path and 'planning' not in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'worship:service_list' %}">
+                            <i class="bi bi-calendar-check-fill nav-link__icon"></i>
+                            <span>Cultes</span>
+                        </a>
+                        <a class="nav-link {% if 'planning' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'worship:schedule_list' %}">
+                            <i class="bi bi-calendar-month nav-link__icon"></i>
+                            <span>Planning mensuel</span>
+                        </a>
+                        <a class="nav-link {% if 'groups' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'groups:list' %}">
+                            <i class="bi bi-diagram-3-fill nav-link__icon"></i>
+                            <span>Groupes</span>
+                        </a>
+                        <a class="nav-link {% if 'departments' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'departments:list' %}">
+                            <i class="bi bi-building nav-link__icon"></i>
+                            <span>Départements</span>
+                        </a>
+                    </nav>
+                </div>
             </div>
 
-            <div class="nav-section">
-                <div class="nav-section__title">Finances</div>
+            {% if request.user|has_management_role %}
+            <div class="nav-section" data-nav-section="finances">
+                <button type="button" class="nav-section__title"
+                        aria-expanded="true" aria-controls="nav-panel-finances">
+                    <span class="nav-section__label">Finances</span>
+                    <i class="bi bi-chevron-down nav-section__chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-section__panel" id="nav-panel-finances">
                 <nav class="nav flex-column">
-                    <a class="nav-link {% if request.path == '/app/finance/' %}nav-link--active{% endif %}"
-                        href="{% url 'finance:dashboard' %}">
-                        <i class="bi bi-cash-coin nav-link__icon"></i>
-                        <span>Trésorerie</span>
-                    </a>
-                    <!-- Recettes -->
-                    <a class="nav-link {% if request.GET.type == 'dime' %}nav-link--active{% endif %}"
-                        href="{% url 'finance:transaction_list' %}?type=dime" style="padding-left:2.2rem;">
-                        <i class="bi bi-percent nav-link__icon" style="font-size:0.85em;"></i>
-                        <span>Dîmes</span>
-                    </a>
-                    <a class="nav-link {% if request.GET.type == 'don' %}nav-link--active{% endif %}"
-                        href="{% url 'finance:transaction_list' %}?type=don" style="padding-left:2.2rem;">
-                        <i class="bi bi-gift nav-link__icon" style="font-size:0.85em;"></i>
-                        <span>Dons</span>
-                    </a>
-                    <a class="nav-link {% if request.GET.type == 'offrande' %}nav-link--active{% endif %}"
-                        href="{% url 'finance:transaction_list' %}?type=offrande" style="padding-left:2.2rem;">
-                        <i class="bi bi-flower1 nav-link__icon" style="font-size:0.85em;"></i>
-                        <span>Offrandes</span>
-                    </a>
-                    <a class="nav-link {% if request.GET.type == 'depense' %}nav-link--active{% endif %}"
-                        href="{% url 'finance:transaction_list' %}?type=depense" style="padding-left:2.2rem;">
-                        <i class="bi bi-cart-dash nav-link__icon" style="font-size:0.85em;"></i>
-                        <span>Dépenses</span>
-                    </a>
-                    <a class="nav-link {% if 'online-donations' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'finance:online_donation_list' %}">
-                        <i class="bi bi-credit-card nav-link__icon"></i>
-                        <span>Dons en ligne</span>
-                    </a>
-                    <a class="nav-link {% if 'campaigns' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'campaigns:list' %}">
-                        <i class="bi bi-megaphone nav-link__icon"></i>
-                        <span>Campagnes</span>
-                    </a>
-                    <a class="nav-link {% if 'member-summary' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'finance:member_annual_summary' %}">
-                        <i class="bi bi-person-lines-fill nav-link__icon"></i>
-                        <span>Récap. par membre</span>
-                    </a>
-                    <a class="nav-link {% if 'reports' in request.path and 'finance' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'finance:reports' %}">
-                        <i class="bi bi-file-earmark-bar-graph nav-link__icon"></i>
-                        <span>Rapports</span>
-                    </a>
-                    <a class="nav-link {% if 'comparison' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'finance:yearly_comparison' %}">
-                        <i class="bi bi-bar-chart-line nav-link__icon"></i>
-                        <span>Comparatif N/N-1</span>
-                    </a>
-                    <a class="nav-link {% if 'tax-receipts' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'finance:tax_receipt_list' %}">
-                        <i class="bi bi-receipt nav-link__icon"></i>
-                        <span>Reçus fiscaux</span>
-                    </a>
-                    <a class="nav-link {% if 'budgets' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'finance:budget_dashboard' %}">
-                        <i class="bi bi-pie-chart nav-link__icon"></i>
-                        <span>Budgets</span>
-                    </a>
-                    <a class="nav-link {% if 'forecasts' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'finance:forecast_list' %}">
-                        <i class="bi bi-graph-up-arrow nav-link__icon"></i>
-                        <span>Prévisionnel</span>
-                    </a>
-                    <a class="nav-link" href="{% url 'public:donation' %}" target="_blank">
-                        <i class="bi bi-heart-fill nav-link__icon" style="color: #EC4899;"></i>
-                        <span>Faire un don <i class="bi bi-box-arrow-up-right ms-1" style="font-size: 0.7em;"></i></span>
-                    </a>
-                </nav>
+                        <a class="nav-link {% if request.path == '/app/finance/' %}nav-link--active{% endif %}"
+                            href="{% url 'finance:dashboard' %}">
+                            <i class="bi bi-cash-coin nav-link__icon"></i>
+                            <span>Trésorerie</span>
+                        </a>
+                        <!-- Recettes -->
+                        <a class="nav-link nav-link--sub {% if request.GET.type == 'dime' %}nav-link--active{% endif %}"
+                            href="{% url 'finance:transaction_list' %}?type=dime">
+                            <i class="bi bi-percent nav-link__icon icon-sm"></i>
+                            <span>Dîmes</span>
+                        </a>
+                        <a class="nav-link nav-link--sub {% if request.GET.type == 'don' %}nav-link--active{% endif %}"
+                            href="{% url 'finance:transaction_list' %}?type=don">
+                            <i class="bi bi-gift nav-link__icon icon-sm"></i>
+                            <span>Dons</span>
+                        </a>
+                        <a class="nav-link nav-link--sub {% if request.GET.type == 'offrande' %}nav-link--active{% endif %}"
+                            href="{% url 'finance:transaction_list' %}?type=offrande">
+                            <i class="bi bi-flower1 nav-link__icon icon-sm"></i>
+                            <span>Offrandes</span>
+                        </a>
+                        <a class="nav-link nav-link--sub {% if request.GET.type == 'depense' %}nav-link--active{% endif %}"
+                            href="{% url 'finance:transaction_list' %}?type=depense">
+                            <i class="bi bi-cart-dash nav-link__icon icon-sm"></i>
+                            <span>Dépenses</span>
+                        </a>
+                        <a class="nav-link {% if 'online-donations' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'finance:online_donation_list' %}">
+                            <i class="bi bi-credit-card nav-link__icon"></i>
+                            <span>Dons en ligne</span>
+                        </a>
+                        <a class="nav-link {% if 'campaigns' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'campaigns:list' %}">
+                            <i class="bi bi-megaphone nav-link__icon"></i>
+                            <span>Campagnes</span>
+                        </a>
+                        <a class="nav-link {% if 'member-summary' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'finance:member_annual_summary' %}">
+                            <i class="bi bi-person-lines-fill nav-link__icon"></i>
+                            <span>Récap. par membre</span>
+                        </a>
+                        <a class="nav-link {% if 'reports' in request.path and 'finance' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'finance:reports' %}">
+                            <i class="bi bi-file-earmark-bar-graph nav-link__icon"></i>
+                            <span>Rapports</span>
+                        </a>
+                        <a class="nav-link {% if 'comparison' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'finance:yearly_comparison' %}">
+                            <i class="bi bi-bar-chart-line nav-link__icon"></i>
+                            <span>Comparatif N/N-1</span>
+                        </a>
+                        <a class="nav-link {% if 'tax-receipts' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'finance:tax_receipt_list' %}">
+                            <i class="bi bi-receipt nav-link__icon"></i>
+                            <span>Reçus fiscaux</span>
+                        </a>
+                        <a class="nav-link {% if 'budgets' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'finance:budget_dashboard' %}">
+                            <i class="bi bi-pie-chart nav-link__icon"></i>
+                            <span>Budgets</span>
+                        </a>
+                        <a class="nav-link {% if 'forecasts' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'finance:forecast_list' %}">
+                            <i class="bi bi-graph-up-arrow nav-link__icon"></i>
+                            <span>Prévisionnel</span>
+                        </a>
+                        <a class="nav-link" href="{% url 'public:donation' %}" target="_blank" rel="noopener noreferrer">
+                            <i class="bi bi-heart-fill nav-link__icon text-donation"></i>
+                            <span>Faire un don <i class="bi bi-box-arrow-up-right ms-1 icon-xxs"></i></span>
+                        </a>
+                    </nav>
+                </div>
             </div>
 
-            <div class="nav-section">
-                <div class="nav-section__title">Gestion</div>
+            <div class="nav-section" data-nav-section="gestion">
+                <button type="button" class="nav-section__title"
+                        aria-expanded="true" aria-controls="nav-panel-gestion">
+                    <span class="nav-section__label">Gestion</span>
+                    <i class="bi bi-chevron-down nav-section__chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-section__panel" id="nav-panel-gestion">
                 <nav class="nav flex-column">
-                    <a class="nav-link {% if request.path == '/app/members/' %}nav-link--active{% endif %}"
-                        href="{% url 'members:list' %}">
-                        <i class="bi bi-person-badge-fill nav-link__icon"></i>
-                        <span>Membres</span>
-                    </a>
-                    <a class="nav-link {% if 'families' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'members:family_list' %}">
-                        <i class="bi bi-house-heart nav-link__icon"></i>
-                        <span>Familles</span>
-                    </a>
-                    <a class="nav-link {% if 'members/map' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'members:map' %}">
-                        <i class="bi bi-geo-alt-fill nav-link__icon"></i>
-                        <span>Carte des membres</span>
-                    </a>
-                    <a class="nav-link {% if 'groups' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'groups:list' %}">
-                        <i class="bi bi-diagram-3-fill nav-link__icon"></i>
-                        <span>Groupes</span>
-                    </a>
-                    <a class="nav-link {% if 'departments' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'departments:list' %}">
-                        <i class="bi bi-building nav-link__icon"></i>
-                        <span>Départements</span>
-                    </a>
-                    <a class="nav-link {% if 'life-events' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'members:life_events' %}">
-                        <i class="bi bi-heart-fill nav-link__icon"></i>
-                        <span>Événements de vie</span>
-                    </a>
-                    <a class="nav-link {% if 'visits' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'members:visits' %}">
-                        <i class="bi bi-house-heart-fill nav-link__icon"></i>
-                        <span>Visites pastorales</span>
-                    </a>
-                </nav>
+                        <a class="nav-link {% if request.path == '/app/members/' %}nav-link--active{% endif %}"
+                            href="{% url 'members:list' %}">
+                            <i class="bi bi-person-badge-fill nav-link__icon"></i>
+                            <span>Membres</span>
+                        </a>
+                        <a class="nav-link {% if 'families' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'members:family_list' %}">
+                            <i class="bi bi-house-heart nav-link__icon"></i>
+                            <span>Familles</span>
+                        </a>
+                        <a class="nav-link {% if 'members/map' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'members:map' %}">
+                            <i class="bi bi-geo-alt-fill nav-link__icon"></i>
+                            <span>Carte des membres</span>
+                        </a>
+                        <a class="nav-link {% if 'life-events' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'members:life_events' %}">
+                            <i class="bi bi-heart-fill nav-link__icon"></i>
+                            <span>Événements de vie</span>
+                        </a>
+                        <a class="nav-link {% if 'visits' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'members:visits' %}">
+                            <i class="bi bi-house-heart-fill nav-link__icon"></i>
+                            <span>Visites pastorales</span>
+                        </a>
+                    </nav>
+                </div>
             </div>
 
-            <div class="nav-section">
-                <div class="nav-section__title">Jeunesse</div>
+            <div class="nav-section" data-nav-section="jeunesse">
+                <button type="button" class="nav-section__title"
+                        aria-expanded="true" aria-controls="nav-panel-jeunesse">
+                    <span class="nav-section__label">Jeunesse</span>
+                    <i class="bi bi-chevron-down nav-section__chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-section__panel" id="nav-panel-jeunesse">
                 <nav class="nav flex-column">
-                    <a class="nav-link {% if request.path == '/app/young/' %}nav-link--active{% endif %}"
-                        href="{% url 'young:home' %}">
-                        <i class="bi bi-mortarboard nav-link__icon"></i>
-                        <span>Vue d'ensemble</span>
-                    </a>
-                    <a class="nav-link {% if '/young/members' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'young:member_list' %}">
-                        <i class="bi bi-people-fill nav-link__icon"></i>
-                        <span>Jeunes</span>
-                    </a>
-                    <a class="nav-link {% if '/young/groups' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'young:group_list' %}">
-                        <i class="bi bi-collection-fill nav-link__icon"></i>
-                        <span>Groupes</span>
-                    </a>
-                    <a class="nav-link {% if '/young/events' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'young:event_list' %}">
-                        <i class="bi bi-calendar-event-fill nav-link__icon"></i>
-                        <span>Activités & Appels</span>
-                    </a>
-                </nav>
+                        <a class="nav-link {% if request.path == '/app/young/' %}nav-link--active{% endif %}"
+                            href="{% url 'young:home' %}">
+                            <i class="bi bi-mortarboard nav-link__icon"></i>
+                            <span>Vue d'ensemble</span>
+                        </a>
+                        <a class="nav-link {% if '/young/members' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'young:member_list' %}">
+                            <i class="bi bi-people-fill nav-link__icon"></i>
+                            <span>Jeunes</span>
+                        </a>
+                        <a class="nav-link {% if '/young/groups' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'young:group_list' %}">
+                            <i class="bi bi-collection-fill nav-link__icon"></i>
+                            <span>Groupes</span>
+                        </a>
+                        <a class="nav-link {% if '/young/events' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'young:event_list' %}">
+                            <i class="bi bi-calendar-event-fill nav-link__icon"></i>
+                            <span>Activités & Appels</span>
+                        </a>
+                    </nav>
+                </div>
             </div>
 
-            <div class="nav-section">
-                <div class="nav-section__title">Club Biblique</div>
+            <div class="nav-section" data-nav-section="club-biblique">
+                <button type="button" class="nav-section__title"
+                        aria-expanded="true" aria-controls="nav-panel-club-biblique">
+                    <span class="nav-section__label">Club Biblique</span>
+                    <i class="bi bi-chevron-down nav-section__chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-section__panel" id="nav-panel-club-biblique">
                 <nav class="nav flex-column">
-                    <a class="nav-link {% if request.path == '/bibleclub/' %}nav-link--active{% endif %}"
-                        href="{% url 'bibleclub:home' %}">
-                        <i class="bi bi-mortarboard-fill nav-link__icon"></i>
-                        <span>Vue d'ensemble</span>
-                    </a>
-                    <a class="nav-link {% if 'children' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'bibleclub:children_list' %}">
-                        <i class="bi bi-people-fill nav-link__icon"></i>
-                        <span>Enfants</span>
-                    </a>
-                    <a class="nav-link {% if 'classes' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'bibleclub:class_list' %}">
-                        <i class="bi bi-collection-fill nav-link__icon"></i>
-                        <span>Classes</span>
-                    </a>
-                    <a class="nav-link {% if 'sessions' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'bibleclub:session_list' %}">
-                        <i class="bi bi-clipboard-check-fill nav-link__icon"></i>
-                        <span>Sessions & Appels</span>
-                    </a>
-                    {% if user.is_responsable_club %}
-                    <a class="nav-link {% if 'age-groups' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'bibleclub:age_group_list' %}">
-                        <i class="bi bi-tags-fill nav-link__icon"></i>
-                        <span>Tranches d'âge</span>
-                    </a>
-                    {% endif %}
-                </nav>
+                        <a class="nav-link {% if request.path == '/bibleclub/' %}nav-link--active{% endif %}"
+                            href="{% url 'bibleclub:home' %}">
+                            <i class="bi bi-mortarboard-fill nav-link__icon"></i>
+                            <span>Vue d'ensemble</span>
+                        </a>
+                        <a class="nav-link {% if 'children' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'bibleclub:children_list' %}">
+                            <i class="bi bi-people-fill nav-link__icon"></i>
+                            <span>Enfants</span>
+                        </a>
+                        <a class="nav-link {% if 'classes' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'bibleclub:class_list' %}">
+                            <i class="bi bi-collection-fill nav-link__icon"></i>
+                            <span>Classes</span>
+                        </a>
+                        <a class="nav-link {% if 'sessions' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'bibleclub:session_list' %}">
+                            <i class="bi bi-clipboard-check-fill nav-link__icon"></i>
+                            <span>Sessions & Appels</span>
+                        </a>
+                        {% if user.is_responsable_club %}
+                        <a class="nav-link {% if 'age-groups' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'bibleclub:age_group_list' %}">
+                            <i class="bi bi-tags-fill nav-link__icon"></i>
+                            <span>Tranches d'âge</span>
+                        </a>
+                        {% endif %}
+                    </nav>
+                </div>
             </div>
 
-            <div class="nav-section">
-                <div class="nav-section__title">Transport</div>
+            {% endif %}
+
+            <div class="nav-section" data-nav-section="transport">
+                <button type="button" class="nav-section__title"
+                        aria-expanded="true" aria-controls="nav-panel-transport">
+                    <span class="nav-section__label">Transport</span>
+                    <i class="bi bi-chevron-down nav-section__chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-section__panel" id="nav-panel-transport">
                 <nav class="nav flex-column">
-                    <a class="nav-link {% if 'transport/requests' in request.path and 'transport/requests/create/' not in request.path and request.GET.scope != 'tracking' and request.GET.scope != 'arrivals' and request.GET.scope != 'pending' %}nav-link--active{% endif %}"
-                        href="{% url 'transport:requests' %}">
-                        <i class="bi bi-truck nav-link__icon"></i>
-                        <span>Demandes</span>
-                    </a>
-                    <a class="nav-link {% if 'transport/requests/create/' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'transport:request_create' %}">
-                        <i class="bi bi-plus-circle nav-link__icon"></i>
-                        <span>Nouvelle demande</span>
-                    </a>
-                    <a class="nav-link {% if 'transport/requests' in request.path and request.GET.scope == 'tracking' %}nav-link--active{% endif %}"
-                        href="{% url 'transport:requests' %}?scope=tracking">
-                        <i class="bi bi-broadcast-pin nav-link__icon"></i>
-                        <span>Suivi chauffeur</span>
-                    </a>
-                    <a class="nav-link {% if 'transport/requests' in request.path and request.GET.scope == 'arrivals' %}nav-link--active{% endif %}"
-                        href="{% url 'transport:requests' %}?scope=arrivals">
-                        <i class="bi bi-geo-alt-fill nav-link__icon"></i>
-                        <span>Arrivées du jour</span>
-                    </a>
-                    <a class="nav-link {% if 'transport/requests' in request.path and request.GET.scope == 'pending' %}nav-link--active{% endif %}"
-                        href="{% url 'transport:requests' %}?scope=pending">
-                        <i class="bi bi-hourglass-split nav-link__icon"></i>
-                        <span>Demandes en attente</span>
-                    </a>
-                    <a class="nav-link {% if 'transport/calendar' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'transport:calendar' %}">
-                        <i class="bi bi-calendar3 nav-link__icon"></i>
-                        <span>Calendrier transport</span>
-                    </a>
-                    {% if request.user.is_admin or request.user.role == 'admin' or request.user.role == 'secretariat' or request.user.role == 'responsable_groupe' %}
-                    <a class="nav-link {% if 'transport/drivers/' in request.path and 'transport/drivers/create/' not in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'transport:drivers' %}">
-                        <i class="bi bi-person-badge nav-link__icon"></i>
-                        <span>Chauffeurs</span>
-                    </a>
-                    <a class="nav-link {% if 'transport/drivers/create/' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'transport:driver_create' %}">
-                        <i class="bi bi-person-plus nav-link__icon"></i>
-                        <span>Nouveau chauffeur</span>
-                    </a>
-                    {% endif %}
-                </nav>
+                        <a class="nav-link {% if 'transport/requests' in request.path and 'transport/requests/create/' not in request.path and request.GET.scope != 'tracking' and request.GET.scope != 'arrivals' and request.GET.scope != 'pending' %}nav-link--active{% endif %}"
+                            href="{% url 'transport:requests' %}">
+                            <i class="bi bi-truck nav-link__icon"></i>
+                            <span>Demandes</span>
+                        </a>
+                        <a class="nav-link {% if 'transport/requests/create/' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'transport:request_create' %}">
+                            <i class="bi bi-plus-circle nav-link__icon"></i>
+                            <span>Nouvelle demande</span>
+                        </a>
+                        <a class="nav-link {% if 'transport/requests' in request.path and request.GET.scope == 'tracking' %}nav-link--active{% endif %}"
+                            href="{% url 'transport:requests' %}?scope=tracking">
+                            <i class="bi bi-broadcast-pin nav-link__icon"></i>
+                            <span>Suivi chauffeur</span>
+                        </a>
+                        <a class="nav-link {% if 'transport/requests' in request.path and request.GET.scope == 'arrivals' %}nav-link--active{% endif %}"
+                            href="{% url 'transport:requests' %}?scope=arrivals">
+                            <i class="bi bi-geo-alt-fill nav-link__icon"></i>
+                            <span>Arrivées du jour</span>
+                        </a>
+                        <a class="nav-link {% if 'transport/requests' in request.path and request.GET.scope == 'pending' %}nav-link--active{% endif %}"
+                            href="{% url 'transport:requests' %}?scope=pending">
+                            <i class="bi bi-hourglass-split nav-link__icon"></i>
+                            <span>Demandes en attente</span>
+                        </a>
+                        {% if request.user.is_admin or request.user|has_any_role:"admin,secretariat,responsable_groupe" %}
+                        <a class="nav-link {% if 'transport/calendar' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'transport:calendar' %}">
+                            <i class="bi bi-calendar3 nav-link__icon"></i>
+                            <span>Calendrier transport</span>
+                        </a>
+                        <a class="nav-link {% if 'transport/drivers/' in request.path and 'transport/drivers/create/' not in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'transport:drivers' %}">
+                            <i class="bi bi-person-badge nav-link__icon"></i>
+                            <span>Chauffeurs</span>
+                        </a>
+                        <a class="nav-link {% if 'transport/drivers/create/' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'transport:driver_create' %}">
+                            <i class="bi bi-person-plus nav-link__icon"></i>
+                            <span>Nouveau chauffeur</span>
+                        </a>
+                        {% endif %}
+                    </nav>
+                </div>
             </div>
 
-            <div class="nav-section">
-                <div class="nav-section__title">Ressources</div>
+            {% if request.user|has_management_role %}
+            <div class="nav-section" data-nav-section="ressources">
+                <button type="button" class="nav-section__title"
+                        aria-expanded="true" aria-controls="nav-panel-ressources">
+                    <span class="nav-section__label">Ressources</span>
+                    <i class="bi bi-chevron-down nav-section__chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-section__panel" id="nav-panel-ressources">
                 <nav class="nav flex-column">
-                    <a class="nav-link {% if 'inventory' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'inventory:list' %}">
-                        <i class="bi bi-box-seam-fill nav-link__icon"></i>
-                        <span>Inventaire</span>
-                    </a>
-                </nav>
+                        <a class="nav-link {% if 'inventory' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'inventory:list' %}">
+                            <i class="bi bi-box-seam-fill nav-link__icon"></i>
+                            <span>Inventaire</span>
+                        </a>
+                    </nav>
+                </div>
             </div>
 
-            <div class="nav-section">
-                <div class="nav-section__title">Documents</div>
+            {% endif %}
+
+            <div class="nav-section" data-nav-section="documents">
+                <button type="button" class="nav-section__title"
+                        aria-expanded="true" aria-controls="nav-panel-documents">
+                    <span class="nav-section__label">Documents</span>
+                    <i class="bi bi-chevron-down nav-section__chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-section__panel" id="nav-panel-documents">
                 <nav class="nav flex-column">
-                    <a class="nav-link {% if 'documents' in request.path and 'upload' not in request.path and 'categories' not in request.path and 'stats' not in request.path and 'generated' not in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'documents:list' %}">
-                        <i class="bi bi-archive nav-link__icon"></i>
-                        <span>Documents</span>
-                    </a>
-                    <a class="nav-link {% if 'documents/generated' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'documents:generated_list' %}">
-                        <i class="bi bi-pencil-square nav-link__icon"></i>
-                        <span>Éditeur de documents</span>
-                    </a>
-                    <a class="nav-link {% if 'documents/upload' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'documents:upload' %}">
-                        <i class="bi bi-cloud-arrow-up nav-link__icon"></i>
-                        <span>Importer</span>
-                    </a>
-                    <a class="nav-link {% if 'documents/categories' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'documents:categories' %}">
-                        <i class="bi bi-tags nav-link__icon"></i>
-                        <span>Catégories</span>
-                    </a>
-                    <a class="nav-link {% if 'documents/stats' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'documents:stats' %}">
-                        <i class="bi bi-bar-chart nav-link__icon"></i>
-                        <span>Statistiques</span>
-                    </a>
-                </nav>
+                        <a class="nav-link {% if 'documents' in request.path and 'upload' not in request.path and 'categories' not in request.path and 'stats' not in request.path and 'generated' not in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'documents:list' %}">
+                            <i class="bi bi-archive nav-link__icon"></i>
+                            <span>Documents</span>
+                        </a>
+                        {% if request.user|has_management_role %}
+                        <a class="nav-link {% if 'documents/generated' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'documents:generated_list' %}">
+                            <i class="bi bi-pencil-square nav-link__icon"></i>
+                            <span>Éditeur de documents</span>
+                        </a>
+                        <a class="nav-link {% if 'documents/upload' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'documents:upload' %}">
+                            <i class="bi bi-cloud-arrow-up nav-link__icon"></i>
+                            <span>Importer</span>
+                        </a>
+                        <a class="nav-link {% if 'documents/categories' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'documents:categories' %}">
+                            <i class="bi bi-tags nav-link__icon"></i>
+                            <span>Catégories</span>
+                        </a>
+                        <a class="nav-link {% if 'documents/stats' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'documents:stats' %}">
+                            <i class="bi bi-bar-chart nav-link__icon"></i>
+                            <span>Statistiques</span>
+                        </a>
+                        {% endif %}
+                    </nav>
+                </div>
             </div>
 
-            <div class="nav-section">
-                <div class="nav-section__title">Communication</div>
+            <div class="nav-section" data-nav-section="communication">
+                <button type="button" class="nav-section__title"
+                        aria-expanded="true" aria-controls="nav-panel-communication">
+                    <span class="nav-section__label">Communication</span>
+                    <i class="bi bi-chevron-down nav-section__chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-section__panel" id="nav-panel-communication">
                 <nav class="nav flex-column">
-                    <a class="nav-link {% if 'notifications' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'communication:notifications' %}">
-                        <i class="bi bi-bell-fill nav-link__icon"></i>
-                        <span>Notifications</span>
-                    </a>
-                    <a class="nav-link {% if 'announcements' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'communication:announcements' %}">
-                        <i class="bi bi-megaphone-fill nav-link__icon"></i>
-                        <span>Annonces</span>
-                    </a>
-                    <a class="nav-link {% if 'compose' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'communication:email_compose' %}">
-                        <i class="bi bi-pencil-square nav-link__icon"></i>
-                        <span>Composer un e-mail</span>
-                    </a>
-                    <a class="nav-link {% if 'email-logs' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'communication:email_logs' %}">
-                        <i class="bi bi-envelope-fill nav-link__icon"></i>
-                        <span>Historique emails</span>
-                    </a>
-                </nav>
+                        <a class="nav-link {% if 'notifications' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'communication:notifications' %}">
+                            <i class="bi bi-bell-fill nav-link__icon"></i>
+                            <span>Notifications</span>
+                        </a>
+                        <a class="nav-link {% if 'announcements' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'communication:announcements' %}">
+                            <i class="bi bi-megaphone-fill nav-link__icon"></i>
+                            <span>Annonces</span>
+                        </a>
+                        {% if request.user|has_management_role %}
+                        <a class="nav-link {% if 'compose' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'communication:email_compose' %}">
+                            <i class="bi bi-pencil-square nav-link__icon"></i>
+                            <span>Composer un e-mail</span>
+                        </a>
+                        <a class="nav-link {% if 'email-logs' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'communication:email_logs' %}">
+                            <i class="bi bi-envelope-fill nav-link__icon"></i>
+                            <span>Historique emails</span>
+                        </a>
+                        {% endif %}
+                    </nav>
+                </div>
             </div>
 
-            <div class="nav-section">
-                <div class="nav-section__title">Site Web (CMS)</div>
+            {% if request.user|has_management_role %}
+            <div class="nav-section" data-nav-section="site-web-cms">
+                <button type="button" class="nav-section__title"
+                        aria-expanded="true" aria-controls="nav-panel-site-web-cms">
+                    <span class="nav-section__label">Site Web (CMS)</span>
+                    <i class="bi bi-chevron-down nav-section__chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-section__panel" id="nav-panel-site-web-cms">
                 <nav class="nav flex-column">
-                    <a class="nav-link {% if 'cms/news' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'public_cms:news_list' %}">
-                        <i class="bi bi-newspaper nav-link__icon"></i>
-                        <span>Actualités</span>
-                    </a>
-                    <a class="nav-link {% if 'cms/pages' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'public_cms:page_list' %}">
-                        <i class="bi bi-file-earmark-text nav-link__icon"></i>
-                        <span>Pages</span>
-                    </a>
-                    <a class="nav-link {% if 'cms/testimonies' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'public_cms:testimony_list' %}">
-                        <i class="bi bi-chat-quote nav-link__icon"></i>
-                        <span>Témoignages</span>
-                    </a>
-                    <a class="nav-link {% if 'cms/schedules' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'public_cms:schedule_list' %}">
-                        <i class="bi bi-clock nav-link__icon"></i>
-                        <span>Horaires</span>
-                    </a>
-                    <a class="nav-link {% if 'cms/events' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'public_cms:event_list' %}">
-                        <i class="bi bi-calendar-event nav-link__icon"></i>
-                        <span>Événements</span>
-                    </a>
-                </nav>
+                        <a class="nav-link {% if 'cms/news' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'public_cms:news_list' %}">
+                            <i class="bi bi-newspaper nav-link__icon"></i>
+                            <span>Actualités</span>
+                        </a>
+                        <a class="nav-link {% if 'cms/pages' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'public_cms:page_list' %}">
+                            <i class="bi bi-file-earmark-text nav-link__icon"></i>
+                            <span>Pages</span>
+                        </a>
+                        <a class="nav-link {% if 'cms/testimonies' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'public_cms:testimony_list' %}">
+                            <i class="bi bi-chat-quote nav-link__icon"></i>
+                            <span>Témoignages</span>
+                        </a>
+                        <a class="nav-link {% if 'cms/schedules' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'public_cms:schedule_list' %}">
+                            <i class="bi bi-clock nav-link__icon"></i>
+                            <span>Horaires</span>
+                        </a>
+                        <a class="nav-link {% if 'cms/events' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'public_cms:event_list' %}">
+                            <i class="bi bi-calendar-event nav-link__icon"></i>
+                            <span>Événements</span>
+                        </a>
+                    </nav>
+                </div>
             </div>
 
-            <div class="nav-section">
-                <div class="nav-section__title">Administration</div>
+            <div class="nav-section" data-nav-section="administration">
+                <button type="button" class="nav-section__title"
+                        aria-expanded="true" aria-controls="nav-panel-administration">
+                    <span class="nav-section__label">Administration</span>
+                    <i class="bi bi-chevron-down nav-section__chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-section__panel" id="nav-panel-administration">
                 <nav class="nav flex-column">
-                    <a class="nav-link {% if 'imports' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'imports:hub' %}">
-                        <i class="bi bi-upload nav-link__icon"></i>
-                        <span>Imports & Exports</span>
-                    </a>
-                    {% if request.user.is_admin or request.user.role == 'admin' or request.user.role == 'secretariat' %}
-                    <a class="nav-link {% if 'accounts/users' in request.path %}nav-link--active{% endif %}"
-                        href="{% url 'accounts:user_list' %}">
-                        <i class="bi bi-people nav-link__icon"></i>
-                        <span>Utilisateurs</span>
-                    </a>
-                    {% endif %}
-                </nav>
+                        <a class="nav-link {% if 'imports' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'imports:hub' %}">
+                            <i class="bi bi-upload nav-link__icon"></i>
+                            <span>Imports & Exports</span>
+                        </a>
+                        {% if request.user.is_admin or request.user|has_any_role:"admin,secretariat" %}
+                        <a class="nav-link {% if 'accounts/users' in request.path %}nav-link--active{% endif %}"
+                            href="{% url 'accounts:user_list' %}">
+                            <i class="bi bi-people nav-link__icon"></i>
+                            <span>Utilisateurs</span>
+                        </a>
+                        {% endif %}
+                    </nav>
+                </div>
             </div>
+            {% endif %}
         </div>
     </nav>
 
     <!-- Main Content -->
-    <main class="main-content">
+    <main class="main-content" id="main-content" tabindex="-1">
         <!-- Top Bar -->
         <div class="top-bar">
             <div class="d-flex align-items-center">
@@ -474,34 +589,47 @@
                 </div>
                 <div class="ms-auto d-flex align-items-center gap-2">
                     <!-- Recherche globale -->
-                    <form action="{% url 'dashboard:search' %}" method="get" class="d-none d-md-block" style="min-width:250px;">
+                    {% if request.user|has_management_role %}
+                    <form action="{% url 'dashboard:search' %}" method="get" class="d-none d-md-block app-search" role="search" aria-label="Recherche globale">
                         <div class="input-group input-group-sm">
                             <span class="input-group-text bg-transparent border-end-0"><i class="bi bi-search text-muted"></i></span>
-                            <input type="text" name="q" class="form-control border-start-0" placeholder="Rechercher..." value="{{ request.GET.q }}">
+                            <input type="text" name="q" class="form-control border-start-0" placeholder="Rechercher..." value="{{ request.GET.q }}" aria-label="Rechercher dans l’application">
                         </div>
                     </form>
+                    {% endif %}
                     {% block page_actions %}{% endblock %}
                 </div>
             </div>
 
             <div class="d-flex align-items-center gap-3">
                 <!-- Theme Selector -->
-                <button class="theme-toggle" id="themeToggle" onclick="toggleThemeSelector()" title="Choisir un thème">
+                <button class="theme-toggle" id="themeToggle" type="button" onclick="toggleThemeSelector()" title="Choisir un thème" aria-label="Choisir un thème" aria-haspopup="dialog" aria-expanded="false">
                     <i class="bi bi-sun"></i>
                 </button>
 
                 <!-- Notifications -->
+                {% comment %}
+                    La cloche renvoyait vers la liste sans jamais indiquer s'il
+                    y avait quelque chose à lire : il fallait ouvrir la page
+                    pour le savoir. Le compte est annoncé dans l'aria-label,
+                    car un badge est une information purement visuelle.
+                {% endcomment %}
+                {% unread_notification_count request.user as unread_count %}
                 <div class="position-relative">
                     <a href="{% url 'communication:notifications' %}"
-                        class="btn btn-outline-secondary position-relative" aria-label="Notifications">
-                        <i class="bi bi-bell" aria-hidden="true"></i>
+                        class="btn btn-outline-secondary position-relative"
+                        aria-label="Notifications{% if unread_count %} — {{ unread_count }} non lue{{ unread_count|pluralize }}{% endif %}">
+                        <i class="bi bi-bell{% if unread_count %}-fill{% endif %}" aria-hidden="true"></i>
+                        {% if unread_count %}
+                        <span class="notification-badge" aria-hidden="true">{{ unread_count|notification_badge }}</span>
+                        {% endif %}
                     </a>
                 </div>
 
                 <!-- User Menu -->
                 <div class="dropdown">
                     <button class="btn user-btn dropdown-toggle d-flex align-items-center gap-2" type="button"
-                        data-bs-toggle="dropdown">
+                        data-bs-toggle="dropdown" aria-label="Menu utilisateur">
                         <div class="avatar avatar--sm">
                             {{ request.user.first_name|slice:":1"|upper }}{{ request.user.last_name|slice:":1"|upper }}
                         </div>
@@ -511,7 +639,7 @@
                         <li><a class="dropdown-item" href="{% url 'accounts:profile' %}">
                                 <i class="bi bi-person me-2"></i>Mon profil
                             </a></li>
-                        <li><a class="dropdown-item" href="{% url 'public:home' %}" target="_blank">
+                        <li><a class="dropdown-item" href="{% url 'public:home' %}" target="_blank" rel="noopener noreferrer">
                                 <i class="bi bi-globe me-2"></i>Site public
                             </a></li>
                         <li><a class="dropdown-item" href="{% url 'admin:index' %}">
@@ -523,8 +651,7 @@
                         <li>
                             <form method="post" action="{% url 'accounts:logout' %}" class="d-inline m-0">
                                 {% csrf_token %}
-                                <button type="submit" class="dropdown-item text-danger"
-                                    style="border: none; background: none; width: 100%; text-align: left; padding: 0.375rem 1rem;">
+                                <button type="submit" class="dropdown-item text-danger dropdown-item-btn">
                                     <i class="bi bi-box-arrow-right me-2"></i>Déconnexion
                                 </button>
                             </form>
@@ -540,59 +667,10 @@
         </div>
     </main>
 
-    <!-- Toast Container -->
-    {% include 'components/toast_container.html' %}
+    <!-- Les toasts sont initialisés par static/js/toasts.js via #toast-container. -->
 
     <!-- Bootstrap JS -->
     <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
-
-    <!-- Theme Toggle Script -->
-    <script>
-        function toggleTheme() {
-            const html = document.documentElement;
-            const currentTheme = html.getAttribute('data-theme');
-            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-
-            html.setAttribute('data-theme', newTheme);
-            localStorage.setItem('theme', newTheme);
-
-            // Update Chart.js colors if charts exist
-            updateChartsTheme(newTheme);
-        }
-
-        function updateChartsTheme(theme) {
-            if (typeof Chart !== 'undefined') {
-                const textColor = theme === 'dark' ? '#f1f5f9' : '#333';
-                const gridColor = theme === 'dark' ? '#334155' : '#e5e7eb';
-
-                Chart.defaults.color = textColor;
-                Chart.defaults.borderColor = gridColor;
-
-                // Update all existing charts
-                Object.values(Chart.instances).forEach(chart => {
-                    if (chart.options.scales) {
-                        Object.values(chart.options.scales).forEach(scale => {
-                            if (scale.ticks) scale.ticks.color = textColor;
-                            if (scale.grid) scale.grid.color = gridColor;
-                        });
-                    }
-                    if (chart.options.plugins && chart.options.plugins.legend) {
-                        chart.options.plugins.legend.labels.color = textColor;
-                    }
-                    chart.update();
-                });
-            }
-        }
-
-        // Listen for system theme changes
-        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-            if (!localStorage.getItem('theme')) {
-                const newTheme = e.matches ? 'dark' : 'light';
-                document.documentElement.setAttribute('data-theme', newTheme);
-                updateChartsTheme(newTheme);
-            }
-        });
-    </script>
 
     <!-- HTMX Config -->
     <script>
@@ -625,6 +703,8 @@
 
             sidebar.classList.add('sidebar--show');
             overlay.classList.add('sidebar-overlay--show');
+            sidebar.removeAttribute('aria-hidden');
+            overlay.setAttribute('aria-hidden', 'false');
             document.body.style.overflow = 'hidden';
             document.getElementById('sidebarToggle')?.setAttribute('aria-expanded', 'true');
         }
@@ -636,9 +716,67 @@
 
             sidebar.classList.remove('sidebar--show');
             overlay.classList.remove('sidebar-overlay--show');
+            overlay.setAttribute('aria-hidden', 'true');
+            if (isMobile()) {
+                sidebar.setAttribute('aria-hidden', 'true');
+            } else {
+                sidebar.removeAttribute('aria-hidden');
+            }
             document.body.style.overflow = '';
             document.getElementById('sidebarToggle')?.setAttribute('aria-expanded', 'false');
         }
+
+        // Repli des rubriques du volet latéral.
+        // Douze rubriques totalisant 121 liens étaient dépliées en permanence :
+        // atteindre la dernière demandait de parcourir toute l'application.
+        // La rubrique de la page courante reste ouverte, les autres retiennent
+        // le choix de l'utilisateur.
+        (function () {
+            const STORAGE_KEY = 'eebc-nav-sections';
+            const sections = document.querySelectorAll('[data-nav-section]');
+            if (!sections.length) return;
+
+            let saved = {};
+            try {
+                saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {};
+            } catch (e) {
+                saved = {};
+            }
+
+            function apply(section, button, collapsed) {
+                section.dataset.collapsed = collapsed ? 'true' : 'false';
+                button.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+            }
+
+            sections.forEach(function (section) {
+                const name = section.dataset.navSection;
+                const button = section.querySelector('.nav-section__title');
+                if (!button) return;
+
+                // Masquer la rubrique où se trouve l'utilisateur le perdrait.
+                const holdsCurrentPage = !!section.querySelector('.nav-link--active');
+                const openByDefault = holdsCurrentPage || name === 'principal';
+                const collapsed = holdsCurrentPage
+                    ? false
+                    : (name in saved ? saved[name] : !openByDefault);
+
+                apply(section, button, collapsed);
+
+                button.addEventListener('click', function () {
+                    const next = section.dataset.collapsed !== 'true';
+                    // Le fondu ne concerne que l'ouverture voulue par
+                    // l'utilisateur, pas l'état restauré au chargement.
+                    section.dataset.animate = 'true';
+                    apply(section, button, next);
+                    saved[name] = next;
+                    try {
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+                    } catch (e) {
+                        // Navigation privée : le repli fonctionne, sans mémoire.
+                    }
+                });
+            });
+        })();
 
         // Toggle sidebar (desktop: collapse, mobile: show/hide)
         function toggleSidebar() {
@@ -671,6 +809,11 @@
 
         // Restaurer l'état du sidebar au chargement
         document.addEventListener('DOMContentLoaded', function () {
+            // État initial du sidebar pour les technologies d'assistance
+            if (isMobile()) {
+                document.getElementById('sidebar')?.setAttribute('aria-hidden', 'true');
+            }
+
             // Desktop: restaurer l'état collapsed
             if (!isMobile()) {
                 const isCollapsed = localStorage.getItem('sidebarCollapsed') === 'true';
@@ -717,6 +860,9 @@
     <!-- Form Validation System -->
     <script src="{% static 'js/form-validation.js' %}"></script>
 
+    <!-- Check-list (cases à cocher avec filtre) -->
+    <script src="{% static 'js/check-list.js' %}" defer></script>
+
     <!-- Theme Manager System -->
     <script src="{% static 'js/theme-manager.js' %}"></script>
 
@@ -755,10 +901,10 @@
     </script>
 
     <!-- Toast Container -->
-    <div id="toast-container" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 9999;"></div>
+    <div id="toast-container" class="toast-container position-fixed top-0 end-0 p-3"></div>
 
     <!-- Django Messages Container (hidden, converted to toasts) -->
-    <div class="django-messages" style="display: none;">
+    <div class="django-messages">
         {% if messages %}
         {% for message in messages %}
         <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
@@ -768,41 +914,45 @@
         {% endif %}
     </div>
 
-    <!-- Bannière RGPD - Consentement cookies -->
-    <div id="cookie-banner" style="display:none; position:fixed; bottom:0; left:0; right:0; z-index:99999;
-         background:#1a1a2e; color:#fff; padding:1rem 1.5rem; box-shadow:0 -4px 20px rgba(0,0,0,0.3);">
-        <div style="max-width:1200px; margin:0 auto; display:flex; align-items:center; gap:1rem; flex-wrap:wrap; justify-content:space-between;">
-            <div style="flex:1; min-width:250px;">
-                <strong><i class="bi bi-shield-lock me-2"></i>Cookies &amp; Confidentialité</strong>
-                <p style="margin:0.25rem 0 0; font-size:0.87rem; opacity:0.85;">
-                    Ce site utilise des cookies essentiels à son fonctionnement (session, sécurité CSRF).
-                    En continuant, vous acceptez leur utilisation conformément à notre politique de confidentialité.
+    <!-- Bannière RGPD - Consentement cookies (styles mutualisés dans eebc-ux.css) -->
+    <div id="cookie-banner" class="cookie-banner" role="region" aria-label="Information sur les cookies" aria-live="polite">
+        <div class="cookie-banner__inner">
+            <div class="cookie-banner__text">
+                <strong><i class="bi bi-shield-lock me-2" aria-hidden="true"></i>Cookies</strong>
+                <p class="cookie-banner__note">
+                    Ce site utilise uniquement des cookies strictement nécessaires à son fonctionnement
+                    (session, sécurité CSRF). Aucun cookie tiers ni traceur publicitaire n'est déposé.
+                    Une question ? <a href="{% url 'public:contact' %}">Contactez-nous</a>.
                 </p>
             </div>
-            <div style="display:flex; gap:0.75rem; flex-shrink:0;">
-                <button onclick="setCookieConsent('refused')"
-                        style="background:transparent; border:1px solid rgba(255,255,255,0.4); color:#fff;
-                               padding:0.5rem 1rem; border-radius:6px; cursor:pointer; font-size:0.875rem;">
-                    Refuser
-                </button>
-                <button onclick="setCookieConsent('accepted')"
-                        style="background:#0A36FF; border:none; color:#fff;
-                               padding:0.5rem 1.25rem; border-radius:6px; cursor:pointer;
-                               font-size:0.875rem; font-weight:600;">
-                    Tout accepter
+            <div class="cookie-banner__actions">
+                <button type="button" class="cookie-banner__btn cookie-banner__btn--accept" onclick="setCookieConsent('acknowledged')">
+                    J'ai compris
                 </button>
             </div>
         </div>
     </div>
     <script>
     (function() {
-        var consent = localStorage.getItem('eebc_cookie_consent');
-        if (!consent) {
+        // Consentement valable 6 mois (recommandation CNIL)
+        var CONSENT_TTL_MS = 180 * 24 * 60 * 60 * 1000;
+        try {
+            var raw = localStorage.getItem('eebc_cookie_consent');
+            if (raw) {
+                var data = JSON.parse(raw);
+                if (data && data.v && data.t && (Date.now() - data.t) < CONSENT_TTL_MS) {
+                    return; // consentement encore valide
+                }
+            }
+            document.getElementById('cookie-banner').style.display = 'block';
+        } catch (e) {
             document.getElementById('cookie-banner').style.display = 'block';
         }
     })();
     function setCookieConsent(value) {
-        localStorage.setItem('eebc_cookie_consent', value);
+        try {
+            localStorage.setItem('eebc_cookie_consent', JSON.stringify({ v: value, t: Date.now() }));
+        } catch (e) {}
         document.getElementById('cookie-banner').style.display = 'none';
     }
     </script>

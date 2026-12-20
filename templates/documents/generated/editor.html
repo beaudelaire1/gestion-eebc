@@ -8,9 +8,14 @@
 {% block extra_css %}
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css" rel="stylesheet">
 <style>
+    /* Polices de la charte, les mêmes que celles embarquées dans les PDF. */
+    @font-face { font-family: 'Poppins'; font-weight: 400; src: url('{% static "fonts/poppins/Poppins-Regular.ttf" %}'); }
+    @font-face { font-family: 'Poppins'; font-weight: 400; font-style: italic; src: url('{% static "fonts/poppins/Poppins-Italic.ttf" %}'); }
+    @font-face { font-family: 'Poppins'; font-weight: 700; src: url('{% static "fonts/poppins/Poppins-Bold.ttf" %}'); }
+    @font-face { font-family: 'Playfair Display'; font-weight: 400 900; src: url('{% static "fonts/playfair-display/PlayfairDisplay-Variable.ttf" %}'); }
     #quill-editor { min-height: 380px; background:#fff; }
     #quill-editor .ql-editor {
-        font-family: 'Aptos', 'Segoe UI', Arial, sans-serif;
+        font-family: 'Poppins', 'Segoe UI', Arial, sans-serif;
         font-size: 12pt;
         line-height: 1.55;
     }
@@ -126,7 +131,9 @@
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.js"></script>
 <script>
 (function(){
-    const FONT_OPTIONS = ['Aptos', 'Cambria', 'Georgia', 'Arial', 'Times New Roman'];
+    // Seules les polices de la charte existent dans le PDF : toute autre
+    // retombait sur DejaVu en production.
+    const FONT_OPTIONS = ['Poppins', 'Playfair Display'];
     const SIZE_OPTIONS = ['10pt', '11pt', '12pt', '14pt', '16pt', '18pt', '24pt'];
     const ALLOWED_STYLE_NAMES = new Set(['font-family', 'font-size', 'text-align']);
     const ALLOWED_ALIGNMENTS = new Set(['left', 'center', 'right', 'justify']);
@@ -293,12 +300,9 @@
     configurePickerLabels(
         '.ql-font .ql-picker-label, .ql-font .ql-picker-item',
         {
-            default: 'Aptos',
-            'Aptos': 'Aptos',
-            'Cambria': 'Cambria',
-            'Georgia': 'Georgia',
-            'Arial': 'Arial',
-            'Times New Roman': 'Times',
+            default: 'Poppins',
+            'Poppins': 'Poppins',
+            'Playfair Display': 'Playfair',
         },
         (item, value) => {
             item.style.fontFamily = value.includes(' ') ? `"${value}"` : value;

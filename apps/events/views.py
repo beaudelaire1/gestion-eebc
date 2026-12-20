@@ -549,7 +549,6 @@ def _build_calendar_context_with_description(mode, year, month):
 def event_create(request):
     """
     Créer un nouvel événement.
-    Requirements: 15.1
     """
     if request.method == 'POST':
         form = EventForm(request.POST, request.FILES)
@@ -610,7 +609,6 @@ def event_create(request):
 def event_update(request, pk):
     """
     Modifier un événement existant.
-    Requirements: 15.2
     """
     event = get_object_or_404(Event, pk=pk)
     
@@ -648,7 +646,6 @@ def event_update(request, pk):
 def event_cancel(request, pk):
     """
     Annuler un événement avec notification aux inscrits.
-    Requirements: 15.3
     """
     event = get_object_or_404(Event, pk=pk)
     
@@ -694,7 +691,6 @@ def event_cancel(request, pk):
 def event_duplicate(request, pk):
     """
     Dupliquer un événement existant.
-    Requirements: 15.4
     """
     original_event = get_object_or_404(Event, pk=pk)
     

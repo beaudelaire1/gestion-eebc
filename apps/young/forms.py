@@ -1,11 +1,14 @@
 """Formulaires pour le module Jeunesse."""
 
 from django import forms
-from apps.core.forms import EnhancedModelForm
+from django.db.models import Q
+from apps.core.forms import EnhancedModelForm, make_field_searchable
+from apps.core.health_consent import HealthConsentFormMixin
+from apps.members.models import Member
 from .models import YoungMember, YouthGroup, YouthEvent, YouthAttendance
 
 
-class YoungMemberForm(EnhancedModelForm):
+class YoungMemberForm(HealthConsentFormMixin, EnhancedModelForm):
     """Formulaire de création / édition d'un jeune."""
 
     class Meta:
@@ -43,8 +46,48 @@ class YoungMemberForm(EnhancedModelForm):
         except Exception:
             pass
 
+        # L'annuaire complet n'a pas à être proposé : on relie un jeune à un
+        # membre actif. La fiche déjà reliée reste dans la liste, sinon
+        # rouvrir le formulaire effacerait le lien en enregistrant.
+        member_field = self.fields['linked_member']
+        actifs = Member.objects.filter(status=Member.Status.ACTIF)
+        current = getattr(self.instance, 'linked_member', None)
+        if current is not None:
+            actifs = (actifs | Member.objects.filter(pk=current.pk)).distinct()
+        member_field.queryset = actifs.order_by('last_name', 'first_name')
+
+        # Menus adossés à des listes longues : l'annuaire des membres compte
+        # des centaines d'entrées, impossibles à parcourir à la main.
+        for name, placeholder in (
+            ('linked_member', 'Rechercher un membre (nom ou identifiant)…'),
+            ('family', 'Rechercher une famille…'),
+            ('assigned_driver', 'Rechercher un chauffeur…'),
+            ('site', 'Rechercher un site…'),
+        ):
+            make_field_searchable(self.fields.get(name), placeholder)
+
+        # « Groupe » désigne ici une tranche d'âge de la jeunesse, distincte des
+        # groupes d'église de la rubrique Gestion. Un menu vide n'expliquait pas
+        # laquelle des deux listes il fallait alimenter.
+        group_field = self.fields['group']
+        groups = YouthGroup.objects.filter(is_active=True)
+        current_group_id = getattr(self.instance, 'group_id', None)
+        if current_group_id:
+            # Un groupe désactivé reste proposé à la fiche qui y est rattachée :
+            # sinon une modification sans rapport effacerait ce rattachement.
+            groups = YouthGroup.objects.filter(Q(is_active=True) | Q(pk=current_group_id))
+        group_field.queryset = groups
+        group_field.empty_label = "— Aucun groupe —"
+        if not group_field.queryset.exists():
+            group_field.help_text = (
+                "Aucun groupe de jeunesse n'est encore créé. Les groupes de la "
+                "rubrique Gestion sont des groupes d'église, distincts de ceux-ci : "
+                "créez un groupe de jeunesse pour le proposer ici."
+            )
+
     def clean(self):
         cleaned_data = super().clean()
+        self.clean_health_consent_fields(cleaned_data)
         is_baptized = cleaned_data.get('is_baptized')
         baptism_date = cleaned_data.get('baptism_date')
 
@@ -58,6 +101,15 @@ class YoungMemberForm(EnhancedModelForm):
             self.add_error('pickup_address', "L'adresse de ramassage est requise si le transport est demandé.")
 
         return cleaned_data
+
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        self.apply_health_consent(instance)
+        if commit:
+            instance.save()
+            self.save_m2m()
+        return instance
 
 
 class YouthGroupForm(EnhancedModelForm):

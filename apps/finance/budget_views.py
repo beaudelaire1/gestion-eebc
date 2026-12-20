@@ -2,12 +2,15 @@
 Vues pour le système de budget.
 """
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+from django.views.decorators.http import require_POST
+from decimal import InvalidOperation
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -25,7 +28,6 @@ def budget_dashboard(request):
     Tableau de bord des budgets.
     
     Utilise BudgetService pour récupérer les statistiques.
-    Requirements: 7.2
     """
     current_year = date.today().year
     
@@ -287,7 +289,13 @@ def budget_request_create(request):
         title = request.POST.get('title')
         description = request.POST.get('description')
         justification = request.POST.get('justification')
-        requested_amount = Decimal(request.POST.get('requested_amount'))
+        try:
+            requested_amount = Decimal((request.POST.get('requested_amount') or '').replace(',', '.'))
+        except InvalidOperation:
+            requested_amount = None
+        if requested_amount is None or requested_amount <= 0:
+            messages.error(request, 'Le montant demandé doit être un nombre supérieur à 0.')
+            return redirect('finance:budget_request_create')
         category_id = request.POST.get('category')
         urgency = request.POST.get('urgency')
         needed_by = request.POST.get('needed_by')
@@ -343,6 +351,105 @@ def budget_request_detail(request, request_id):
     return render(request, 'finance/budget/request_detail.html', context)
 
 
+def _notify_requester(budget_request, title, message, level):
+    """Prévient le demandeur dans l'application ; sans compte, rien à prévenir."""
+    from apps.communication.models import Notification
+
+    if not budget_request.requested_by_id:
+        return
+    Notification.objects.create(
+        user=budget_request.requested_by,
+        title=title,
+        message=message,
+        notification_type=level,
+        action_url=reverse('finance:budget_request_detail', args=[budget_request.id]),
+    )
+
+
+@login_required
+@role_required('admin', 'finance')
+@require_POST
+def budget_request_review(request, request_id):
+    """Décision sur une demande de budget : approuver, rejeter ou demander des précisions."""
+    budget_request = get_object_or_404(BudgetRequest, id=request_id)
+    detail = redirect('finance:budget_request_detail', request_id=budget_request.id)
+
+    if budget_request.status != BudgetRequest.Status.PENDING:
+        messages.error(request, 'Cette demande a déjà été traitée.')
+        return detail
+
+    action = request.POST.get('action')
+    notes = (request.POST.get('notes') or '').strip()
+
+    if action == 'approve':
+        try:
+            amount = Decimal((request.POST.get('approved_amount') or '').replace(',', '.'))
+        except InvalidOperation:
+            amount = None
+        if amount is None or amount <= 0 or amount > budget_request.requested_amount:
+            messages.error(
+                request,
+                f'Montant approuvé invalide : il doit être compris entre 0,01 et {budget_request.requested_amount} €.',
+            )
+            return detail
+        budget_request.status = BudgetRequest.Status.APPROVED
+        budget_request.approved_amount = amount
+        budget_request.reviewed_by = request.user
+        budget_request.reviewed_at = timezone.now()
+        budget_request.review_notes = notes
+        budget_request.save()
+        _notify_requester(
+            budget_request,
+            'Demande de budget approuvée',
+            f'« {budget_request.title} » est approuvée pour {amount} €.',
+            'success',
+        )
+        messages.success(request, f'Demande approuvée pour {amount} €.')
+        return detail
+
+    if action == 'reject':
+        if not notes:
+            messages.error(request, 'Indiquez le motif du rejet.')
+            return detail
+        budget_request.status = BudgetRequest.Status.REJECTED
+        budget_request.approved_amount = Decimal('0')
+        budget_request.reviewed_by = request.user
+        budget_request.reviewed_at = timezone.now()
+        budget_request.review_notes = notes
+        budget_request.save()
+        _notify_requester(
+            budget_request,
+            'Demande de budget rejetée',
+            f'« {budget_request.title} » est rejetée : {notes}',
+            'error',
+        )
+        messages.warning(request, 'Demande rejetée.')
+        return detail
+
+    if action == 'request_info':
+        if not notes:
+            messages.error(request, 'Saisissez la question à poser au demandeur.')
+            return detail
+        stamp = timezone.localtime().strftime('%d/%m/%Y %H:%M')
+        author = request.user.get_full_name() or request.user.username
+        entry = f'[{stamp}] {author} : {notes}'
+        budget_request.review_notes = (
+            f'{budget_request.review_notes}\n{entry}' if budget_request.review_notes else entry
+        )
+        budget_request.save(update_fields=['review_notes', 'updated_at'])
+        _notify_requester(
+            budget_request,
+            'Précisions demandées sur votre demande de budget',
+            f'« {budget_request.title} » : {notes}',
+            'warning',
+        )
+        messages.info(request, 'Question envoyée au demandeur.')
+        return detail
+
+    messages.error(request, 'Action inconnue.')
+    return detail
+
+
 @login_required
 @role_required('admin', 'finance')
 def budget_approve_detailed(request, budget_id):
@@ -389,6 +496,24 @@ def budget_approve_detailed(request, budget_id):
             
             messages.warning(request, f'Ligne "{item.category.name}" rejetée.')
             
+        elif action in ('finalize_budget', 'reject_budget') and budget.status != Budget.Status.SUBMITTED:
+            messages.error(request, 'Seul un budget soumis peut être approuvé ou rejeté.')
+            return redirect('finance:budget_detail', budget_id=budget.id)
+
+        elif action == 'reject_budget':
+            reason = (request.POST.get('budget_comments') or '').strip()
+            if not reason:
+                messages.error(request, 'Indiquez le motif du rejet du budget.')
+                return redirect('finance:budget_approve_detailed', budget_id=budget.id)
+            budget.status = Budget.Status.REJECTED
+            budget.total_approved = Decimal('0')
+            budget.approved_by = request.user
+            budget.approved_at = timezone.now()
+            budget.approval_notes = reason
+            budget.save()
+            messages.warning(request, f'Budget "{budget.name}" rejeté.')
+            return redirect('finance:budget_detail', budget_id=budget.id)
+
         elif action == 'finalize_budget':
             # Finaliser l'approbation du budget
             budget_comments = request.POST.get('budget_comments', '')

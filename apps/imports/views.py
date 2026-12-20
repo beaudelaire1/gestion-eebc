@@ -92,7 +92,14 @@ def import_create(request):
             try:
                 service = ExcelImportService(import_log)
                 service.process_import()
-                messages.success(request, 'Import terminé avec succès.')
+                if import_log.error_rows:
+                    messages.warning(
+                        request,
+                        f'Import terminé : {import_log.success_rows} ligne(s) réussie(s), '
+                        f'{import_log.error_rows} ligne(s) en erreur. Consultez les détails.'
+                    )
+                else:
+                    messages.success(request, 'Import terminé avec succès.')
             except Exception as e:
                 logger.error(f"Erreur lors de l'import {import_log.pk}: {e}")
                 import_log.status = ImportLog.Status.FAILED
@@ -151,6 +158,7 @@ def import_status(request, pk):
 
 
 @login_required
+@role_required('admin', 'secretariat')
 def download_template(request, import_type):
     """
     Télécharger un template Excel pour l'import.
@@ -216,7 +224,9 @@ def _get_column_descriptions(import_type):
             'Nom complet de la mère', 'Téléphone de la mère', 'Email de la mère',
             'Adresse postale', 'Ville', 'Code postal',
             'Nom du contact d\'urgence', 'Téléphone d\'urgence', 'Allergies connues',
-            'Notes médicales', 'Besoin de transport (oui/non)', 'Adresse de ramassage',
+            'Notes médicales',
+            'Accord santé du responsable légal (ou du jeune majeur) : oui. Sans lui, allergies et notes médicales ne sont pas importées', 'Nom de la personne qui a donné l\'accord santé',
+            'Besoin de transport (oui/non)', 'Adresse de ramassage',
             'Notes diverses',
             'Nom de la tranche (classe explicite)', 'Âge minimum de la tranche',
             'Âge maximum de la tranche', 'Salle de la classe', 'Capacité de la classe'
@@ -229,10 +239,14 @@ def _get_column_descriptions(import_type):
             'Nom du parent / responsable', 'Téléphone parent', 'Email parent',
             'Nom du contact d\'urgence', 'Téléphone d\'urgence',
             'Allergies connues', 'Notes médicales',
+            'Accord santé du responsable légal (ou du jeune majeur) : oui. Sans lui, allergies et notes médicales ne sont pas importées', 'Nom de la personne qui a donné l\'accord santé',
             'Baptisé (oui/non)', 'Date de baptême',
             'Né de nouveau (oui/non)', 'Date de conversion',
             'Besoin de transport (oui/non)', 'Adresse de ramassage',
-            'Statut (actif/inactif/visiteur)', 'Notes diverses'
+            'Statut (actif/inactif/visiteur)', 'Notes diverses',
+            "Membre de l'église : oui crée ou retrouve la fiche membre ; vide conserve le lien ; non ne supprime aucun lien.",
+            "ID EEBC du membre existant, en cas d'homonymie (avec membre_eglise=oui).",
+            "oui crée un compte si absent (email requis). Aucune invitation envoyée ; utiliser la gestion des utilisateurs."
         ]
 
 
@@ -243,7 +257,9 @@ def _get_required_columns(import_type):
                    'Non', 'Non', 'Non', 'Non', 'Non', 'Non']
     elif import_type == 'children':
         required = ['Oui', 'Oui', 'Oui', 'Oui', 'Oui', 'Oui', 'Non', 'Non', 'Non', 'Non',
-                   'Non', 'Non', 'Non', 'Non', 'Non', 'Non', 'Non', 'Non', 'Non', 'Non',
+                   'Non', 'Non', 'Non', 'Non', 'Non', 'Non', 'Non',
+                   'Si données de santé', 'Si données de santé',
+                   'Non', 'Non', 'Non',
                     'Si classe explicite', 'Si classe explicite', 'Si classe explicite',
                     'Si classe explicite', 'Si classe explicite']
     elif import_type == 'young_members':
@@ -252,11 +268,14 @@ def _get_required_columns(import_type):
                    'Non', 'Non', 'Non',
                    'Non', 'Non',
                    'Non', 'Non',
+                   'Si données de santé', 'Si données de santé',
                    'Non', 'Non',
                    'Non', 'Non',
                    'Non', 'Non',
                    'Non', 'Non']
     
+    if import_type == 'young_members':
+        required.extend(['Non', 'Non', 'Non'])
     return required
 
 
@@ -272,7 +291,8 @@ def _get_column_formats(import_type):
         return [
             'Texte', 'Texte', 'JJ/MM/AAAA', 'M ou F', 'Texte', 'Téléphone', 'Email',
             'Texte', 'Téléphone', 'Email', 'Texte', 'Texte', 'Texte',
-            'Texte', 'Téléphone', 'Texte', 'Texte', 'oui/non', 'Texte', 'Texte',
+            'Texte', 'Téléphone', 'Texte', 'Texte', 'oui/non', 'Texte',
+            'oui/non', 'Texte', 'Texte',
             'Texte', 'Entier', 'Entier', 'Texte', 'Entier'
         ]
     elif import_type == 'young_members':
@@ -282,14 +302,17 @@ def _get_column_formats(import_type):
             'Texte', 'Téléphone', 'Email',
             'Texte', 'Téléphone',
             'Texte', 'Texte',
+            'oui/non', 'Texte',
             'oui/non', 'JJ/MM/AAAA',
             'oui/non', 'JJ/MM/AAAA',
             'oui/non', 'Texte',
-            'actif/inactif/visiteur', 'Texte'
+            'actif/inactif/visiteur', 'Texte',
+            'oui/non/vide', 'Texte (ID EEBC)', 'oui/non/vide (défaut : non)'
         ]
 
 
 @login_required
+@role_required('admin', 'secretariat')
 def export_members(request):
     """
     Exporte tous les membres actifs vers un fichier Excel.
@@ -336,6 +359,7 @@ def export_members(request):
 
 
 @login_required
+@role_required('admin', 'secretariat')
 def export_children(request):
     """
     Exporte tous les enfants actifs vers un fichier Excel.
@@ -382,6 +406,7 @@ def export_children(request):
 
 
 @login_required
+@role_required('admin', 'secretariat')
 def export_young_members(request):
     """
     Exporte tous les jeunes actifs vers un fichier Excel.
@@ -482,6 +507,7 @@ def export_hub(request):
 
 
 @login_required
+@role_required('admin', 'secretariat')
 def export_groups(request):
     """Exporte les groupes de l'église."""
     from .services import GenericExportService, ExportHistoryService
@@ -524,6 +550,7 @@ def export_groups(request):
 
 
 @login_required
+@role_required('admin', 'secretariat')
 def export_inventory(request):
     """Exporte l'inventaire des équipements."""
     from .services import GenericExportService, ExportHistoryService
@@ -566,6 +593,7 @@ def export_inventory(request):
 
 
 @login_required
+@role_required('admin', 'secretariat')
 def export_transport(request):
     """Exporte les données de transport."""
     from .services import GenericExportService, ExportHistoryService
@@ -608,6 +636,7 @@ def export_transport(request):
 
 
 @login_required
+@role_required('admin', 'secretariat')
 def export_communication(request):
     """Exporte les logs de communication."""
     from .services import GenericExportService, ExportHistoryService
@@ -651,6 +680,7 @@ def export_communication(request):
 
 
 @login_required
+@role_required('admin', 'secretariat')
 def import_delete(request, pk):
     """Supprimer un log d'import et le fichier associé."""
     import_log = get_object_or_404(ImportLog, pk=pk)
@@ -668,6 +698,7 @@ def import_delete(request, pk):
 
 
 @login_required
+@role_required('admin', 'secretariat')
 def import_bulk_delete(request):
     """Suppression de plusieurs logs d'import en une seule opération."""
     if request.method == 'POST':

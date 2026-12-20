@@ -1,9 +1,13 @@
 {% extends 'public/base.html' %}
 {% load static %}
+{% load sanitize_tags %}
 
-{% block title %}Accueil - {{ settings.site_name|default:'EEBC' }}{% endblock %}
-{% block meta_description %}Bienvenue à {{ settings.site_name|default:'EEBC' }}. Découvrez nos services, événements et actualités.{% endblock %}
-{% block og_title %}Accueil - {{ settings.site_name|default:'EEBC' }}{% endblock %}
+{% block title %}Église évangélique en Guyane — {{ settings.site_name|default:'EEBC' }}, Cayenne &amp; Macouria{% endblock %}
+{% block meta_description %}Église évangélique baptiste en Guyane française : cultes le dimanche à Cayenne (Cabassou) et à Macouria. Horaires, événements, prière et contact.{% endblock %}
+{% block og_title %}Église évangélique en Guyane — {{ settings.site_name|default:'EEBC' }}{% endblock %}
+{% block og_description %}Église évangélique baptiste en Guyane française : cultes le dimanche à Cayenne (Cabassou) et à Macouria.{% endblock %}
+{% block twitter_title %}Église évangélique en Guyane — {{ settings.site_name|default:'EEBC' }}{% endblock %}
+{% block twitter_description %}Église évangélique baptiste en Guyane française : cultes le dimanche à Cayenne (Cabassou) et à Macouria.{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/home-animations.css' %}?v=20260505">
@@ -16,7 +20,7 @@
      ============================================================ -->
 {% if slides %}
 <!-- HERO CAROUSEL (slides gérées depuis l'admin) -->
-<section class="hero-carousel" id="heroCarousel">
+<section class="hero-carousel" id="heroCarousel" role="region" aria-roledescription="carrousel" aria-label="À la une">
     {% for slide in slides %}
     <div class="hero-slide {% if forloop.first %}active{% endif %}" data-index="{{ forloop.counter0 }}">
         <div class="hero-slide-bg" data-image-url="{{ slide.image.url }}"></div>
@@ -24,7 +28,7 @@
         <div class="hero-content">
             <div class="container">
                 <div class="hero-text">
-                    <h1>{{ slide.title }}</h1>
+                    {% if forloop.first %}<h1>{{ slide.title }}</h1>{% else %}<h2>{{ slide.title }}</h2>{% endif %}
                     {% if slide.subtitle %}
                     <p>{{ slide.subtitle }}</p>
                     {% endif %}
@@ -47,9 +51,9 @@
         <i class="bi bi-chevron-right"></i>
     </button>
 
-    <div class="carousel-nav">
+    <div class="carousel-nav" role="group" aria-label="Choisir une diapositive">
         {% for slide in slides %}
-        <div class="carousel-dot {% if forloop.first %}active{% endif %}" data-index="{{ forloop.counter0 }}" onclick="goToSlide({{ forloop.counter0 }})"></div>
+        <button type="button" class="carousel-dot {% if forloop.first %}active{% endif %}" data-index="{{ forloop.counter0 }}" onclick="goToSlide({{ forloop.counter0 }})" aria-label="Aller à la diapositive {{ forloop.counter }}"{% if forloop.first %} aria-current="true"{% endif %}></button>
         {% endfor %}
     </div>
 
@@ -61,7 +65,7 @@
 {% else %}
 <!-- HERO AURORA + BIBLE PREMIUM (quand pas de slides) -->
 <section class="aurora-hero">
-    <div class="css-particles">
+    <div class="css-particles" aria-hidden="true">
         <div class="dot"></div><div class="dot"></div><div class="dot"></div>
         <div class="dot"></div><div class="dot"></div><div class="dot"></div>
         <div class="dot"></div><div class="dot"></div><div class="dot"></div>
@@ -75,26 +79,29 @@
             <div class="hero-bible-scene">
                 <div class="hero-bible-scene-overlay"></div>
                 <div class="hero-bible-glass">
-                    <img src="{% static 'bible.png' %}" alt="Bible ouverte" class="hero-bible-panel-image" loading="lazy">
+                    <img src="{% static 'bible.webp' %}" alt="Bible ouverte" class="hero-bible-panel-image" loading="lazy">
                 </div>
             </div>
         </div>
 
-        <!-- Typewriter Verse -->
+        <!-- Verset du hero : texte complet dès le chargement (accessible), rotation en fondu via JS -->
         <div class="verse-typewriter">
-            <span class="verse-text"></span>
-            <span class="verse-ref"></span>
+            <span class="verse-text">« Car Dieu a tant aimé le monde qu'il a donné son Fils unique, afin que quiconque croit en lui ne périsse point, mais qu'il ait la vie éternelle. »</span>
+            <span class="verse-ref">— Jean 3:16</span>
         </div>
 
-        <h1>Église Évangélique Baptiste de Cabassou</h1>
+        <h1>Église Évangélique Baptiste de Cabassou, Guyane</h1>
         <p class="hero-tagline">La Bible, notre seule source d'autorité</p>
 
         <div class="hero-cta-group">
             <a href="{% url 'public:sites' %}" class="btn-glow btn-glow-primary">
-                <i class="bi bi-geo-alt me-2"></i>Nos Églises
+                <i class="bi bi-geo-alt me-2"></i>Trouver une église
+            </a>
+            <a href="{% url 'public:events_list' %}" class="btn-glow btn-glow-outline">
+                <i class="bi bi-calendar3 me-2"></i>Événements à venir
             </a>
             <a href="{% url 'public:contact' %}" class="btn-glow btn-glow-outline">
-                <i class="bi bi-envelope me-2"></i>Nous Contacter
+                <i class="bi bi-envelope me-2"></i>Nous contacter
             </a>
         </div>
     </div>
@@ -119,15 +126,15 @@
                     <div class="hero-bible-scene">
                         <div class="hero-bible-scene-overlay"></div>
                         <div class="hero-bible-glass">
-                            <img src="{% static 'bible.png' %}" alt="Bible ouverte" class="hero-bible-panel-image" loading="lazy">
+                            <img src="{% static 'bible.webp' %}" alt="Bible ouverte" class="hero-bible-panel-image" loading="lazy">
                         </div>
                     </div>
                 </div>
             </div>
             <div class="col-md-7 col-lg-6 reveal-right">
                 <div class="verse-typewriter verse-typewriter-dark">
-                    <span class="verse-text"></span>
-                    <span class="verse-ref"></span>
+                    <span class="verse-text">« Car Dieu a tant aimé le monde qu'il a donné son Fils unique, afin que quiconque croit en lui ne périsse point, mais qu'il ait la vie éternelle. »</span>
+                    <span class="verse-ref">— Jean 3:16</span>
                 </div>
                 <p class="verse-typewriter-note">La Bible, notre seule source d'autorité</p>
             </div>
@@ -168,7 +175,7 @@
     <div class="container">
         <div class="premium-header reveal-section">
             <span class="overline">Nos Communautés</span>
-            <h2>Nos Églises</h2>
+            <h2>Nos églises évangéliques en Guyane</h2>
             <p class="header-desc">Deux lieux de culte pour vous accueillir en Guyane, unis par la même foi et le même amour.</p>
             <div class="header-divider"></div>
         </div>
@@ -262,6 +269,41 @@
 {% endif %}
 
 <!-- ============================================================
+     ANNONCES PUBLIQUES
+     ============================================================ -->
+{% if public_announcements %}
+<section class="py-5 section-slab section-slab--announcements">
+    <div class="container">
+        <div class="premium-header reveal-section">
+            <span class="overline">Informations</span>
+            <h2>Annonces</h2>
+            <p class="header-desc">Les informations pratiques de la vie de l'église.</p>
+            <div class="header-divider"></div>
+        </div>
+
+        <div class="row g-4 stagger-children">
+            {% for announcement in public_announcements %}
+            <div class="col-md-6">
+                <div class="article-card-premium h-100">
+                    <div class="article-body">
+                        <div class="mb-2">
+                            <small class="text-muted">{{ announcement.created_at|date:"d M Y" }}</small>
+                        </div>
+                        <h5 class="fw-bold mb-2">
+                            {% if announcement.is_pinned %}<i class="bi bi-pin-angle-fill text-warning me-1"></i>{% endif %}
+                            {{ announcement.title }}
+                        </h5>
+                        <p class="text-muted mb-0">{{ announcement.content|sanitize|striptags|truncatewords:40 }}</p>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endif %}
+
+<!-- ============================================================
      ACTUALITÉS
      ============================================================ -->
 {% if featured_articles %}
@@ -346,7 +388,7 @@
                             </div>
                             <div class="journey-scene-stage" id="journeySceneStage">
                                 <img
-                                    src="{% static 'abraham_sacrifice.png' %}"
+                                    src="{% static 'abraham_sacrifice.webp' %}"
                                     alt="Abraham et Isaac"
                                     class="journey-scene-media"
                                     id="journeySceneMedia"
@@ -377,7 +419,7 @@
             <div class="journey-story-column stagger-children" id="journeyStoryColumn">
                 <article
                     class="journey-story-card reveal-right is-active"
-                    data-journey-image="{% static 'abraham_sacrifice.png' %}"
+                    data-journey-image="{% static 'abraham_sacrifice.webp' %}"
                     data-journey-title="Abraham et Isaac"
                     data-journey-copy="Quand tout semble incertain, la foi avance encore, portée par la confiance en la promesse de Dieu."
                     data-journey-ref="Genèse 22"
@@ -385,7 +427,7 @@
                     <span class="journey-story-index">01</span>
                     <div class="journey-story-body">
                         <div class="journey-story-thumb">
-                            <img src="{% static 'abraham_sacrifice.png' %}" alt="Abraham et Isaac" loading="lazy">
+                            <img src="{% static 'abraham_sacrifice.webp' %}" alt="Abraham et Isaac" loading="lazy">
                         </div>
                         <div class="journey-story-content">
                             <span class="journey-story-kicker">Foi qui obéit</span>
@@ -401,7 +443,7 @@
 
                 <article
                     class="journey-story-card reveal-right"
-                    data-journey-image="{% static 'jacob_vs_ange.png' %}"
+                    data-journey-image="{% static 'jacob_vs_ange.webp' %}"
                     data-journey-title="Jacob et l'ange"
                     data-journey-copy="La nuit devient un lieu de transformation, où la lutte intérieure débouche sur une bénédiction nouvelle."
                     data-journey-ref="Genèse 32"
@@ -409,7 +451,7 @@
                     <span class="journey-story-index">02</span>
                     <div class="journey-story-body">
                         <div class="journey-story-thumb">
-                            <img src="{% static 'jacob_vs_ange.png' %}" alt="Jacob et l'ange" loading="lazy">
+                            <img src="{% static 'jacob_vs_ange.webp' %}" alt="Jacob et l'ange" loading="lazy">
                         </div>
                         <div class="journey-story-content">
                             <span class="journey-story-kicker">Combat qui transforme</span>
@@ -425,7 +467,7 @@
 
                 <article
                     class="journey-story-card reveal-right"
-                    data-journey-image="{% static 'sagesse_salomon.png' %}"
+                    data-journey-image="{% static 'sagesse_salomon.webp' %}"
                     data-journey-title="Salomon et les deux femmes"
                     data-journey-copy="La vraie sagesse ne tranche pas seulement un conflit, elle révèle les cœurs et protège la vie avec discernement."
                     data-journey-ref="1 Rois 3"
@@ -433,7 +475,7 @@
                     <span class="journey-story-index">03</span>
                     <div class="journey-story-body">
                         <div class="journey-story-thumb">
-                            <img src="{% static 'sagesse_salomon.png' %}" alt="Salomon et les deux femmes" loading="lazy">
+                            <img src="{% static 'sagesse_salomon.webp' %}" alt="Salomon et les deux femmes" loading="lazy">
                         </div>
                         <div class="journey-story-content">
                             <span class="journey-story-kicker">Sagesse qui discerne</span>
@@ -449,7 +491,7 @@
 
                 <article
                     class="journey-story-card reveal-right"
-                    data-journey-image="{% static 'bourrique_balaam.png' %}"
+                    data-journey-image="{% static 'bourrique_balaam.webp' %}"
                     data-journey-title="Balaam et son ânesse"
                     data-journey-copy="Quand l'homme s'obstine dans sa propre voie, Dieu peut l'arrêter et lui ouvrir les yeux par des moyens inattendus."
                     data-journey-ref="Nombres 22"
@@ -457,7 +499,7 @@
                     <span class="journey-story-index">04</span>
                     <div class="journey-story-body">
                         <div class="journey-story-thumb">
-                            <img src="{% static 'bourrique_balaam.png' %}" alt="Balaam et son ânesse" loading="lazy">
+                            <img src="{% static 'bourrique_balaam.webp' %}" alt="Balaam et son ânesse" loading="lazy">
                         </div>
                         <div class="journey-story-content">
                             <span class="journey-story-kicker">Dieu qui arrête et éclaire</span>
@@ -473,7 +515,7 @@
 
                 <article
                     class="journey-story-card reveal-right"
-                    data-journey-image="{% static 'daniel.png' %}"
+                    data-journey-image="{% static 'daniel.webp' %}"
                     data-journey-title="Daniel dans la fosse aux lions"
                     data-journey-copy="Même sous pression, la fidélité garde une paix que rien ne peut arracher."
                     data-journey-ref="Daniel 6"
@@ -481,7 +523,7 @@
                     <span class="journey-story-index">05</span>
                     <div class="journey-story-body">
                         <div class="journey-story-thumb">
-                            <img src="{% static 'daniel.png' %}" alt="Daniel dans la fosse aux lions" loading="lazy">
+                            <img src="{% static 'daniel.webp' %}" alt="Daniel dans la fosse aux lions" loading="lazy">
                         </div>
                         <div class="journey-story-content">
                             <span class="journey-story-kicker">Fidélité sous pression</span>
@@ -497,7 +539,7 @@
 
                 <article
                     class="journey-story-card reveal-right"
-                    data-journey-image="{% static 'jonas.png' %}"
+                    data-journey-image="{% static 'jonas.webp' %}"
                     data-journey-title="Jonas"
                     data-journey-copy="La miséricorde divine poursuit, relève et redonne une direction même après la fuite."
                     data-journey-ref="Jonas 2"
@@ -505,7 +547,7 @@
                     <span class="journey-story-index">06</span>
                     <div class="journey-story-body">
                         <div class="journey-story-thumb">
-                            <img src="{% static 'jonas.png' %}" alt="Jonas" loading="lazy">
+                            <img src="{% static 'jonas.webp' %}" alt="Jonas" loading="lazy">
                         </div>
                         <div class="journey-story-content">
                             <span class="journey-story-kicker">Miséricorde qui poursuit</span>
@@ -521,7 +563,7 @@
 
                 <article
                     class="journey-story-card reveal-right"
-                    data-journey-image="{% static 'marie_ange.png' %}"
+                    data-journey-image="{% static 'marie_ange.webp' %}"
                     data-journey-title="Marie et l'ange"
                     data-journey-copy="Une parole venue du ciel ouvre un chemin d'espérance, accueilli avec humilité et courage."
                     data-journey-ref="Luc 1"
@@ -529,7 +571,7 @@
                     <span class="journey-story-index">07</span>
                     <div class="journey-story-body">
                         <div class="journey-story-thumb">
-                            <img src="{% static 'marie_ange.png' %}" alt="Marie et l'ange" loading="lazy">
+                            <img src="{% static 'marie_ange.webp' %}" alt="Marie et l'ange" loading="lazy">
                         </div>
                         <div class="journey-story-content">
                             <span class="journey-story-kicker">Appel reçu avec confiance</span>
@@ -545,7 +587,7 @@
 
                 <article
                     class="journey-story-card reveal-right"
-                    data-journey-image="{% static 'jesus_marcha_sur_leau.png' %}"
+                    data-journey-image="{% static 'jesus_marcha_sur_leau.webp' %}"
                     data-journey-title="Jésus marche sur l'eau"
                     data-journey-copy="Quand les vagues se lèvent, la paix revient en gardant les yeux fixés sur Christ."
                     data-journey-ref="Matthieu 14"
@@ -553,7 +595,7 @@
                     <span class="journey-story-index">08</span>
                     <div class="journey-story-body">
                         <div class="journey-story-thumb">
-                            <img src="{% static 'jesus_marcha_sur_leau.png' %}" alt="Jésus marche sur l'eau" loading="lazy">
+                            <img src="{% static 'jesus_marcha_sur_leau.webp' %}" alt="Jésus marche sur l'eau" loading="lazy">
                         </div>
                         <div class="journey-story-content">
                             <span class="journey-story-kicker">Foi au milieu des vagues</span>
@@ -569,7 +611,7 @@
 
                 <article
                     class="journey-story-card reveal-right"
-                    data-journey-image="{% static 'noe_arche.png' %}"
+                    data-journey-image="{% static 'noe_arche.webp' %}"
                     data-journey-title="Noé et l'arche"
                     data-journey-copy="L'espérance se construit parfois bien avant la pluie, dans une obéissance persévérante."
                     data-journey-ref="Genèse 6"
@@ -577,7 +619,7 @@
                     <span class="journey-story-index">09</span>
                     <div class="journey-story-body">
                         <div class="journey-story-thumb">
-                            <img src="{% static 'noe_arche.png' %}" alt="Noé et l'arche" loading="lazy">
+                            <img src="{% static 'noe_arche.webp' %}" alt="Noé et l'arche" loading="lazy">
                         </div>
                         <div class="journey-story-content">
                             <span class="journey-story-kicker">Espérance qui construit</span>
@@ -649,6 +691,7 @@
         currentSlide = index;
         slides.forEach(function(slide, i) {
             slide.classList.remove('active');
+            slide.setAttribute('aria-hidden', i === index ? 'false' : 'true');
             if (i === index) {
                 slide.classList.add('active');
                 var h1 = slide.querySelector('h1');
@@ -659,7 +702,14 @@
                 if (bg) { bg.style.animation = 'none'; bg.offsetHeight; bg.style.animation = null; }
             }
         });
-        dots.forEach(function(dot, i) { dot.classList.toggle('active', i === index); });
+        dots.forEach(function(dot, i) {
+            dot.classList.toggle('active', i === index);
+            if (i === index) {
+                dot.setAttribute('aria-current', 'true');
+            } else {
+                dot.removeAttribute('aria-current');
+            }
+        });
     }
 
     window.changeSlide = function(dir) { showSlide(currentSlide + dir); resetAutoSlide(); };

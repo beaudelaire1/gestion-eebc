@@ -100,13 +100,7 @@
                         <td class="fw-medium">{{ event.event_date|date:"d/m/Y" }}</td>
                         <td>
                             <span class="me-1">
-                                {% if event.event_type == 'naissance' %}🎉
-                                {% elif event.event_type == 'deces' %}⚫
-                                {% elif event.event_type == 'mariage' %}💒
-                                {% elif event.event_type == 'hospitalisation' %}🏥
-                                {% elif event.event_type == 'bapteme' %}💧
-                                {% elif event.event_type == 'deuil' %}🕯️
-                                {% else %}📌{% endif %}
+                                {% if event.event_type == 'naissance' %}<i class="bi bi-stars" aria-hidden="true"></i>{% elif event.event_type == 'deces' %}<i class="bi bi-flower1" aria-hidden="true"></i>{% elif event.event_type == 'mariage' %}<i class="bi bi-hearts" aria-hidden="true"></i>{% elif event.event_type == 'hospitalisation' %}<i class="bi bi-hospital" aria-hidden="true"></i>{% elif event.event_type == 'bapteme' %}<i class="bi bi-droplet" aria-hidden="true"></i>{% elif event.event_type == 'deuil' %}<i class="bi bi-flower2" aria-hidden="true"></i>{% else %}<i class="bi bi-pin-angle" aria-hidden="true"></i>{% endif %}
                             </span>
                             {{ event.get_event_type_display }}
                         </td>

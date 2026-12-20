@@ -24,8 +24,6 @@ def backup_database_task(self):
     2. Gère la rotation des sauvegardes (garde les 30 dernières)
     3. Envoie une alerte en cas d'échec
     4. Enregistre la sauvegarde dans le modèle DatabaseBackup
-    
-    Requirements: 18.1, 18.2, 18.4
     """
     from apps.core.models import DatabaseBackup
     
@@ -192,8 +190,6 @@ def _cleanup_old_backups(backup_dir: Path, keep_count: int = 30):
     Args:
         backup_dir: Répertoire contenant les sauvegardes
         keep_count: Nombre de sauvegardes à conserver (défaut: 30)
-    
-    Requirements: 18.2
     """
     try:
         # Lister tous les fichiers de sauvegarde

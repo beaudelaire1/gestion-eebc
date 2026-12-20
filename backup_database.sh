@@ -3,6 +3,23 @@
 # ============================================================================
 # PostgreSQL Database Backup Script for EEBC Django Project
 # ============================================================================
+# SCRIPT HISTORIQUE (ère Render) — CE N'EST PAS LA SAUVEGARDE DE PRODUCTION.
+#
+# Conservé uniquement pour un rollback Render pendant la migration, par exemple
+# pour prendre un dump final de l'ancien hébergeur.
+#
+# Ne pas l'utiliser pour la production Coolify :
+#   - il écrit dans ./backups, donc dans le conteneur applicatif, qui n'a pas de
+#     volume : le dump disparaît au redéploiement ;
+#   - son envoi S3 est conditionné à « command -v aws », absent de l'image de
+#     production : l'envoi serait silencieusement ignoré ;
+#   - pg_dump n'est pas installé dans l'image de production.
+#
+# Sauvegarde de production : docs/SAUVEGARDE_RESTAURATION.md
+#   - dump planifié par Coolify sur la ressource PostgreSQL ;
+#   - copie chiffrée hors site : deploy/backup_encrypt_upload.sh ;
+#   - vérification par restauration : deploy/restore_postgres_check.sh.
+# ============================================================================
 # This script backs up the PostgreSQL database to S3 or local storage.
 # Can be scheduled via crontab for automated backups.
 #

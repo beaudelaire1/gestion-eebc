@@ -5,7 +5,6 @@ Utilise WeasyPrint pour générer des PDF conformes.
 """
 
 import io
-import os
 import logging
 import base64
 from decimal import Decimal
@@ -20,20 +19,37 @@ logger = logging.getLogger(__name__)
 
 
 # ─── Informations de l'église (centralisées) ────────────────────────────────
-CHURCH_INFO = {
-    'name': os.environ.get('CHURCH_NAME', "Église Évangélique Baptiste de Cabassou"),
-    'address': os.environ.get('CHURCH_ADDRESS', "11 lot Calimbé 2, rte de Cabassou, 97300 Cayenne"),
-    'phone': os.environ.get('CHURCH_PHONE', ""),
-    'email': os.environ.get('CHURCH_EMAIL', "contact@eglise-ebc.org"),
-    'siret': os.environ.get('CHURCH_SIRET', ""),
-    'rna': os.environ.get('CHURCH_RNA', ""),
-}
+from apps.core.church import CHURCH_INFO  # noqa: F401  (identité partagée)
+
 
 DONATION_RECEIPT_TEMPLATE_DIR = Path(settings.BASE_DIR) / 'apps' / 'finance' / 'pdf_templates'
 FRENCH_MONTHS = (
     'janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin',
     'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre',
 )
+
+
+def build_tax_receipt_context(tax_receipt):
+    """Contexte du reçu fiscal.
+
+    Le reçu fiscal est le seul document que le donateur conserve et présente à
+    l'administration. Il doit donc porter de quoi joindre l'organisme : sans
+    téléphone ni email, un donateur qui conteste un montant ou signale une
+    erreur d'adresse n'a aucun moyen de réponse.
+    """
+
+    return {
+        'receipt': tax_receipt,
+        'logo_base64': _get_logo_base64(),
+        'church_name': CHURCH_INFO['name'],
+        'church_address': CHURCH_INFO['address'],
+        'church_phone': CHURCH_INFO['phone'],
+        'church_email': CHURCH_INFO['email'],
+        'church_siret': CHURCH_INFO['siret'],
+        'church_rna': CHURCH_INFO['rna'],
+        'church_city': CHURCH_INFO['city'],
+        'amount_words': _amount_to_words(tax_receipt.total_amount),
+    }
 
 
 def generate_tax_receipt_pdf(tax_receipt):
@@ -51,19 +67,7 @@ def generate_tax_receipt_pdf(tax_receipt):
     except ImportError:
         raise ImportError("WeasyPrint n'est pas installé. Installez-le avec: pip install weasyprint")
     
-    # Charger le logo
-    logo_base64 = _get_logo_base64()
-
-    # Contexte pour le template
-    context = {
-        'receipt': tax_receipt,
-        'logo_base64': logo_base64,
-        'church_name': CHURCH_INFO['name'],
-        'church_address': CHURCH_INFO['address'],
-        'church_siret': CHURCH_INFO['siret'],
-        'church_rna': CHURCH_INFO['rna'],
-        'amount_words': _amount_to_words(tax_receipt.total_amount),
-    }
+    context = build_tax_receipt_context(tax_receipt)
     
     # Rendre le template HTML
     html_content = render_to_string('finance/tax_receipt_pdf.html', context)
@@ -605,7 +609,7 @@ def _build_donation_receipt_context(online_donation, receipt_number, generated_b
         'church_address': CHURCH_INFO['address'],
         'church_contact_line': church_contact_line,
         'church_registration_line': church_registration_line,
-        'issue_city': os.environ.get('CHURCH_CITY', 'Cayenne'),
+        'issue_city': CHURCH_INFO['city'],
         'issue_date_long': _format_long_date_fr(issue_date),
         'donor_display_name': donor_name,
         'donor_address_line': _get_member_address_line(online_donation.member),
@@ -712,7 +716,7 @@ def generate_transaction_receipt_pdf(transaction):
         'church_address': CHURCH_INFO['address'],
         'church_contact_line': church_contact_line,
         'church_registration_line': church_registration_line,
-        'issue_city': os.environ.get('CHURCH_CITY', 'Cayenne'),
+        'issue_city': CHURCH_INFO['city'],
         'issue_date_long': _format_long_date_fr(issue_date),
         'donor_display_name': donor_name,
         'donor_address_line': donor_address_line,
@@ -779,7 +783,7 @@ def generate_campaign_donation_receipt_pdf(donation):
         'church_address': CHURCH_INFO['address'],
         'church_contact_line': church_contact_line,
         'church_registration_line': church_registration_line,
-        'issue_city': os.environ.get('CHURCH_CITY', 'Cayenne'),
+        'issue_city': CHURCH_INFO['city'],
         'issue_date_long': _format_long_date_fr(issue_date),
         'donor_display_name': donor_name,
         'donor_address_line': '',
@@ -852,7 +856,7 @@ def generate_manual_donation_receipt_pdf(donor_name, donor_address, donor_email,
         'church_address': CHURCH_INFO['address'],
         'church_contact_line': church_contact_line,
         'church_registration_line': church_registration_line,
-        'issue_city': os.environ.get('CHURCH_CITY', 'Cayenne'),
+        'issue_city': CHURCH_INFO['city'],
         'issue_date_long': _format_long_date_fr(issue_date),
         'donor_display_name': donor_name,
         'donor_address_line': donor_address,

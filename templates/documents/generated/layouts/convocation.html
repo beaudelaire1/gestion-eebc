@@ -1,0 +1,26 @@
+<section class="doc-heading">
+    <div class="doc-convocation__head">
+        <div class="doc-convocation__mark">
+            <div class="doc-convocation__word">{{ theme.kind_label }}</div>
+            <div class="doc-rule"></div>
+            <div class="doc-convocation__meta">Réf. {{ doc.reference|default:"en cours" }} · {{ theme.city }}, le {{ date_long }}</div>
+        </div>
+        {% if doc.recipient_name or doc.recipient_address %}
+        <address class="doc-recipient">
+            <div class="doc-kicker">{{ theme.recipient_label }}</div>
+            {% if doc.recipient_name %}<div class="doc-recipient__name">{{ doc.recipient_name }}</div>{% endif %}
+            {% if doc.recipient_address %}<div>{{ doc.recipient_address|linebreaksbr }}</div>{% endif %}
+        </address>
+        {% endif %}
+    </div>
+    <div class="doc-convocation__object">
+        <div class="doc-kicker">Séance</div>
+        <div>
+            <div class="doc-convocation__title">{{ doc.title }}</div>
+            {% if doc.subject %}<div class="doc-convocation__sub">{{ doc.subject }}</div>{% endif %}
+        </div>
+    </div>
+</section>
+
+{% include 'documents/generated/_body.html' %}
+{% include 'documents/generated/_signature.html' with variant='right' show_place=False %}

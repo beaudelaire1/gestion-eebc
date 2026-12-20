@@ -425,6 +425,18 @@ class AnnouncementViewSet(viewsets.ReadOnlyModelViewSet):
 # DONATION VIEWSET
 # =============================================================================
 
+def _own_donor_q(user):
+    """Dons rattachés au compte : par la fiche membre, sinon par l'email du compte.
+
+    L'email ne sert que pour les dons sans fiche membre, et jamais quand il est
+    vide : un compte sans email aurait sinon vu tous les dons anonymes.
+    """
+    q = Q(member__user=user)
+    if user.email:
+        q |= Q(member__isnull=True, donor_email__iexact=user.email)
+    return q
+
+
 class DonationViewSet(viewsets.ModelViewSet):
     """
     ViewSet for donations.
@@ -434,12 +446,15 @@ class DonationViewSet(viewsets.ModelViewSet):
     GET /api/v1/donations/receipts/ - List tax receipts
     """
     permission_classes = [IsAuthenticated]
-    
+    # Un don en ligne n'est créé ou modifié que par le webhook Stripe signé.
+    # Exposer PUT/PATCH/DELETE laissait un donateur réécrire le montant ou le
+    # statut de ses propres dons, ou les effacer.
+    http_method_names = ['get', 'post', 'head', 'options']
+
     def get_queryset(self):
         """Return donations for the current user."""
         return OnlineDonation.objects.filter(
-            Q(donor_email=self.request.user.email) |
-            Q(member__user=self.request.user)
+            _own_donor_q(self.request.user)
         ).order_by('-created_at')
     
     def get_serializer_class(self):
@@ -511,11 +526,17 @@ class DonationViewSet(viewsets.ModelViewSet):
                 member=request.user.member_profile,
                 status__in=['issued', 'sent']
             )
-        else:
+        elif request.user.email:
+            # Sans fiche membre, le rattachement passe par l'email du compte.
+            # Il n'est sûr que parce que cet email n'est plus modifiable en
+            # libre-service (ProfileSerializer, ProfileForm).
             receipts = TaxReceipt.objects.filter(
-                donor_email=request.user.email,
+                member__isnull=True,
+                donor_email__iexact=request.user.email,
                 status__in=['issued', 'sent']
             )
+        else:
+            receipts = TaxReceipt.objects.none()
         
         serializer = TaxReceiptSerializer(receipts, many=True)
         return Response({
@@ -557,9 +578,7 @@ class ProfileView(APIView):
                 member = request.user.member_profile
                 if 'phone' in request.data:
                     member.phone = request.data['phone']
-                if 'email' in request.data:
-                    member.email = request.data['email']
-                member.save()
+                    member.save(update_fields=['phone'])
             
             return Response({
                 'success': True,

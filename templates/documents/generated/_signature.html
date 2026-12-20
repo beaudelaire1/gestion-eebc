@@ -1,0 +1,16 @@
+{% comment %}
+Bloc de signature, dans l'ordre d'usage : lieu et date, qualité, place de la
+signature manuscrite, nom. « variant » : right, left, center ou certificate
+(avec zone de cachet) ; « show_place » quand la date ne figure pas déjà en tête.
+{% endcomment %}
+{% if doc.signature_name or doc.signature_title or show_place %}
+<section class="doc-signature doc-signature--{{ variant|default:'right' }}">
+    {% if variant == 'certificate' %}<div class="doc-stamp">Cachet<br>de l'église</div>{% endif %}
+    <div class="doc-signature__inner">
+        {% if show_place %}<p class="doc-signature__place">Fait à {{ theme.city }}, le {{ date_long }}</p>{% endif %}
+        {% if doc.signature_title %}<p class="doc-signature__title">{{ doc.signature_title }}</p>{% endif %}
+        <div class="doc-signature__space"></div>
+        {% if doc.signature_name %}<p class="doc-signature__name">{{ doc.signature_name }}</p>{% endif %}
+    </div>
+</section>
+{% endif %}

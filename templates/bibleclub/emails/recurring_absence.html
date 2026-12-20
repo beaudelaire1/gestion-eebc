@@ -1,6 +1,9 @@
 {% extends 'emails/base_email.html' %}
+{% block title %}Suivi des absences · Club Biblique EEBC{% endblock %}
+{% block preheader %}Un point de suivi concernant les absences au Club Biblique.{% endblock %}
+{% block header_title %}Club Biblique{% endblock %}
 {% block content %}
-<h2 style="color:#dc2626;margin:0 0 15px;font-size:18px;">⚠️ Absences récurrentes</h2>
+<h2 style="color:#dc2626;margin:0 0 15px;font-size:18px;">Absences récurrentes</h2>
 <p style="color:#333;font-size:15px;line-height:1.7;">Bonjour {{ parent_name|default:"Cher parent" }},</p>
 <p style="color:#333;font-size:15px;line-height:1.7;">Nous constatons que <strong>{{ child.first_name }} {{ child.last_name }}</strong> a été absent(e) lors des <strong>{{ absence_count }} dernières sessions</strong> du Club Biblique{% if bible_class %} ({{ bible_class }}){% endif %}.</p>
 <p style="color:#333;font-size:15px;line-height:1.7;">Nous nous soucions du bien-être de chaque enfant. Si vous traversez une difficulté ou si {{ child.first_name }} ne souhaite plus participer, n'hésitez pas à nous en parler.</p>

@@ -127,6 +127,7 @@
                     <div class="row g-3">
                         <div class="col-md-6">{{ form.allergies|as_crispy_field }}</div>
                         <div class="col-md-6">{{ form.medical_notes|as_crispy_field }}</div>
+                        {% include "components/health_consent_fields.html" %}
                     </div>
                 </div>
 

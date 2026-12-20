@@ -1024,8 +1024,6 @@ class AuditLog(models.Model):
     - Modifications de données sensibles (membres, finances)
     - Exports de données
     - Tentatives d'accès refusées
-    
-    Requirements: 8.1, 8.2, 8.3, 8.4, 8.5
     """
     
     class Action(models.TextChoices):
@@ -1221,8 +1219,6 @@ class DatabaseBackup(models.Model):
     - Lister les sauvegardes disponibles
     - Télécharger les sauvegardes depuis l'admin
     - Suivre le statut des sauvegardes
-    
-    Requirements: 18.3
     """
     
     class Status(models.TextChoices):
@@ -1474,4 +1470,3 @@ class WorshipSchedule(models.Model):
     
     def __str__(self):
         return f"{self.site.name} - {self.get_day_of_week_display()} {self.start_time}"
-

@@ -1,0 +1,14 @@
+<section class="doc-heading doc-standard__head">
+    <div class="doc-kicker">{{ theme.kind_label }}</div>
+    <h1 class="doc-standard__title">{{ doc.title }}</h1>
+    {% if doc.subject %}<p class="doc-standard__sub"><span>Objet&nbsp;:</span> {{ doc.subject }}</p>{% endif %}
+    <div class="doc-meta">
+        <span>Réf. <strong>{{ doc.reference|default:"en cours" }}</strong></span>
+        <span>{{ theme.city }}, le {{ date_long }}</span>
+        {% if doc.recipient_name %}<span>{{ theme.recipient_label }} <strong>{{ doc.recipient_name }}</strong></span>{% endif %}
+    </div>
+    <div class="doc-rule"></div>
+</section>
+
+{% include 'documents/generated/_body.html' %}
+{% include 'documents/generated/_signature.html' with variant='right' show_place=False %}

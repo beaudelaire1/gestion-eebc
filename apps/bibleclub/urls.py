@@ -11,6 +11,7 @@ urlpatterns = [
     path('classes/', views.class_list, name='class_list'),
     path('classes/create/', views.bible_class_create, name='bible_class_create'),
     path('classes/<int:pk>/', views.class_detail, name='class_detail'),
+    path('classes/<int:pk>/print/', views.class_print_children, name='class_print_children'),
     path('classes/<int:pk>/monitors/add/', views.class_add_monitors, name='class_add_monitors'),
     path('classes/<int:pk>/edit/', views.bible_class_update, name='bible_class_update'),
     path('classes/<int:pk>/delete/', views.bible_class_delete, name='bible_class_delete'),
@@ -26,8 +27,14 @@ urlpatterns = [
     path('children/create/', views.child_create, name='child_create'),
     path('children/<int:pk>/', views.child_detail, name='child_detail'),
     path('children/<int:pk>/edit/', views.child_edit, name='child_edit'),
+    path(
+        'children/<int:pk>/link-church-record/',
+        views.child_link_church_record,
+        name='child_link_church_record',
+    ),
     path('children/<int:pk>/delete/', views.child_delete, name='child_delete'),
     path('children/<int:pk>/print/', views.child_print_registration, name='child_print_registration'),
+    path('children/<int:pk>/engagement-form/', views.child_engagement_form, name='child_engagement_form'),
     
     # Sessions
     path('sessions/', views.session_list, name='session_list'),

@@ -1,0 +1,3 @@
+{% load sanitize_tags %}<article class="doc-body">
+    {{ body_html_rendered|default:doc.body_html|sanitize }}
+</article>

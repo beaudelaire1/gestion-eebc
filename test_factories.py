@@ -27,7 +27,7 @@ class SiteFactory(DjangoModelFactory):
     code = factory.Sequence(lambda n: f'S{n:03d}')
     name = factory.Faker('city')
     city = factory.Faker('city')
-    phone = factory.Faker('phone_number')
+    phone = factory.Faker('numerify', text='0694######')
     email = factory.Faker('email')
     address = factory.Faker('address')
     is_active = True
@@ -65,7 +65,7 @@ class MemberFactory(DjangoModelFactory):
     first_name = factory.Faker('first_name')
     last_name = factory.Faker('last_name')
     email = factory.Faker('email')
-    phone = factory.Faker('phone_number')
+    phone = factory.Faker('numerify', text='0694######')
     date_of_birth = factory.Faker('date_of_birth', minimum_age=18, maximum_age=80)
     gender = factory.Faker('bothify', letters='MF')
     address = factory.Faker('address')

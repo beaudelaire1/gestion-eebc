@@ -10,6 +10,7 @@ from django.views.generic import View, TemplateView
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.contrib import messages
 from django.http import HttpResponse, JsonResponse
+from django.db.models import F
 from django.shortcuts import get_object_or_404, render, redirect
 from django.utils import timezone
 from datetime import datetime
@@ -100,8 +101,6 @@ class ExportPermissionMixin:
         - Les superusers et admins ont toujours accès
         - Nécessite que l'utilisateur soit authentifié
         - Les exports sont loggés dans AuditLog (Requirement 4.5)
-    
-    Requirements: 4.1, 4.2, 4.3, 4.4, 4.5
     """
     export_type = None
     permission_denied_message = "Vous n'avez pas les permissions nécessaires pour effectuer cet export."
@@ -136,8 +135,6 @@ class ExportPermissionMixin:
         Args:
             success: True si l'export a réussi
             record_count: Nombre d'enregistrements exportés
-        
-        Requirements: 4.5
         """
         from apps.core.models import AuditLog
         
@@ -315,7 +312,6 @@ class ChildrenExportView(ExportPermissionMixin, BaseExportView):
     """Export des enfants du club biblique.
     
     Permissions: admin, responsable_club
-    Requirements: 4.2
     """
     
     export_type = 'children'
@@ -365,7 +361,6 @@ class ChildrenPrintView(ExportPermissionMixin, BasePDFView):
     """Impression PDF de la liste des enfants.
     
     Permissions: admin, responsable_club
-    Requirements: 4.2
     """
     
     export_type = 'children'
@@ -401,7 +396,6 @@ class MembersExportView(ExportPermissionMixin, BaseExportView):
     """Export des membres de l'église.
     
     Permissions: admin, secretariat
-    Requirements: 4.1
     """
     
     export_type = 'members'
@@ -450,7 +444,6 @@ class MembersPrintView(ExportPermissionMixin, BasePDFView):
     """Impression PDF de la liste des membres.
     
     Permissions: admin, secretariat
-    Requirements: 4.1
     """
     
     export_type = 'members'
@@ -485,7 +478,6 @@ class BudgetsExportView(ExportPermissionMixin, BaseExportView):
     """Export des budgets.
     
     Permissions: admin, finance
-    Requirements: 4.4
     """
     
     export_type = 'budgets'
@@ -528,7 +520,6 @@ class BudgetDetailExportView(ExportPermissionMixin, BaseExportView):
     """Export détaillé d'un budget avec ses lignes.
     
     Permissions: admin, finance
-    Requirements: 4.4
     """
     
     export_type = 'budget_detail'
@@ -570,7 +561,6 @@ class TransactionsExportView(ExportPermissionMixin, BaseExportView):
     """Export des transactions financières.
     
     Permissions: admin, finance
-    Requirements: 4.3
     """
     
     export_type = 'transactions'
@@ -621,7 +611,6 @@ class BudgetsPrintView(ExportPermissionMixin, BasePDFView):
     """Impression PDF de la liste des budgets.
     
     Permissions: admin, finance
-    Requirements: 4.4
     """
     
     export_type = 'budgets'
@@ -853,7 +842,6 @@ class AttendanceExportView(ExportPermissionMixin, BaseExportView):
     """Export des présences du club biblique.
     
     Permissions: admin, responsable_club
-    Requirements: 4.2
     """
     
     export_type = 'attendance'
@@ -903,7 +891,6 @@ class AttendancePrintView(ExportPermissionMixin, BasePDFView):
     """Impression PDF des présences.
     
     Permissions: admin, responsable_club
-    Requirements: 4.2
     """
     
     export_type = 'attendance'
@@ -1090,7 +1077,7 @@ class InventoryExportView(ExportPermissionMixin, BaseExportView):
         if self.request.GET.get('location_id'):
             queryset = queryset.filter(location_id=self.request.GET.get('location_id'))
         if self.request.GET.get('low_stock') == '1':
-            queryset = queryset.filter(quantity__lte=models.F('min_quantity'))
+            queryset = queryset.filter(quantity__lte=F('min_quantity'))
         
         return queryset.order_by('name')
     

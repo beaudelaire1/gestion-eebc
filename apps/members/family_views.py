@@ -3,15 +3,19 @@ Vues pour la gestion des familles.
 """
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
+
+from apps.core.permissions import role_required
 from django.contrib import messages
 from django.http import JsonResponse
 from django.db.models import Q
 
 from apps.core.models import Family, Neighborhood, Site
+from .family_tree import build_family_tree
 from .models import Member
 
 
 @login_required
+@role_required('admin', 'secretariat', 'encadrant')
 def family_list(request):
     """Liste des familles."""
     families = Family.objects.select_related('site', 'neighborhood', 'neighborhood__city').order_by('name')
@@ -26,19 +30,30 @@ def family_list(request):
     if neighborhood_id:
         families = families.filter(neighborhood_id=neighborhood_id)
     if search:
-        families = families.filter(name__icontains=search)
-    
+        # Une famille se cherche aussi par le nom d'une des personnes du foyer :
+        # le nom du foyer n'est pas toujours celui qu'on a en tête.
+        families = families.filter(
+            Q(name__icontains=search)
+            | Q(members__first_name__icontains=search)
+            | Q(members__last_name__icontains=search)
+        ).distinct()
+
     context = {
         'families': families,
         'sites': Site.objects.filter(is_active=True),
         'neighborhoods': Neighborhood.objects.filter(is_active=True).select_related('city'),
         'total_count': families.count(),
     }
-    
+
+    # Le formulaire de recherche ne remplace que la liste : renvoyer la page
+    # entière dans #family-content empilerait la page dans elle-même.
+    if getattr(request, 'htmx', False):
+        return render(request, 'members/partials/family_list_content.html', context)
     return render(request, 'members/family_list.html', context)
 
 
 @login_required
+@role_required('admin', 'secretariat', 'encadrant')
 def family_detail(request, pk):
     """Détail d'une famille."""
     family = get_object_or_404(
@@ -61,6 +76,7 @@ def family_detail(request, pk):
     context = {
         'family': family,
         'members': members,
+        'tree': build_family_tree(members),
         'bibleclub_children': bibleclub_children,
         'young_members': young_members,
     }
@@ -69,6 +85,43 @@ def family_detail(request, pk):
 
 
 @login_required
+@role_required('admin', 'secretariat')
+def family_delete(request, pk):
+    """Supprimer une famille, sans emporter ses membres.
+
+    On pouvait créer et modifier une famille, jamais en supprimer une : la
+    route n'existait pas. Un foyer se dissout pourtant — déménagement,
+    séparation, saisie en double — et la fiche restait indéfiniment.
+
+    Le lien member.family est SET_NULL : supprimer le foyer détache ses
+    membres, il ne les efface pas. La page de confirmation le dit, parce que
+    l'inverse est ce qu'on redoute en cliquant.
+    """
+    family = get_object_or_404(Family, pk=pk)
+    members = family.members.order_by('last_name', 'first_name')
+
+    if request.method == 'POST':
+        name = family.name
+        detached = members.count()
+        family.delete()
+        if detached:
+            messages.success(
+                request,
+                f"Famille '{name}' supprimée. "
+                f"{detached} membre(s) conservé(s), désormais sans famille.",
+            )
+        else:
+            messages.success(request, f"Famille '{name}' supprimée.")
+        return redirect('members:family_list')
+
+    return render(request, 'members/family_delete_confirm.html', {
+        'family': family,
+        'members': members,
+    })
+
+
+@login_required
+@role_required('admin', 'secretariat', 'encadrant')
 def member_api_data(request, pk):
     """Retourne les données d'un membre en JSON pour l'auto-remplissage du formulaire famille.
     
@@ -90,6 +143,7 @@ def member_api_data(request, pk):
 
 
 @login_required
+@role_required('admin', 'secretariat')
 def family_create(request):
     """Créer une nouvelle famille."""
     if request.method == 'POST':
@@ -135,6 +189,7 @@ def family_create(request):
 
 
 @login_required
+@role_required('admin', 'secretariat')
 def family_edit(request, pk):
     """Modifier une famille."""
     family = get_object_or_404(Family, pk=pk)
@@ -166,6 +221,7 @@ def family_edit(request, pk):
 
 
 @login_required
+@role_required('admin', 'secretariat')
 def family_add_member(request, pk):
     """Ajouter à une famille : un membre existant, OU promouvoir un jeune / enfant du club
     en fiche Membre rattachée à la famille."""

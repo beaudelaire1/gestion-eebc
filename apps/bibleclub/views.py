@@ -2,8 +2,12 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.http import JsonResponse
+from django.core.exceptions import ValidationError
+from django.http import FileResponse, Http404, JsonResponse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
 from django.utils import timezone
+from django.utils.text import slugify
 from django.db import transaction
 from django.db.models import Count, Q
 from django.core.paginator import Paginator
@@ -17,6 +21,8 @@ from .permissions import (
     get_user_classes, get_monitor_for_user, can_access_class,
     can_access_child, is_club_admin, is_club_staff
 )
+from apps.core.permissions import role_required
+from apps.members.promotion import link_or_create_member
 from .services import OptimizedBibleClubService
 import logging
 
@@ -120,8 +126,6 @@ def bibleclub_home(request):
 def attendance_chart_data(request):
     """
     API endpoint pour les données de graphique de présences.
-    
-    Requirements: 21.3, 21.4
     """
     months = int(request.GET.get('months', 12))
     
@@ -169,6 +173,34 @@ def class_detail(request, pk):
         'is_admin': is_club_admin(request.user),
     }
     return render(request, 'bibleclub/class_detail.html', context)
+
+
+@login_required
+@club_staff_required
+@class_access_required
+def class_print_children(request, pk):
+    """Liste imprimable (PDF) des enfants actifs d'une classe."""
+    from apps.core.pdf_service import PDFService
+    bible_class = get_object_or_404(BibleClass.objects.select_related('age_group'), pk=pk)
+    children = list(bible_class.children.filter(is_active=True).order_by('last_name', 'first_name'))
+    monitors = bible_class.monitors.filter(is_active=True).select_related('user')
+
+    context = {
+        'bible_class': bible_class,
+        'children': children,
+        'monitors': monitors,
+        'boys_count': sum(1 for child in children if child.gender == 'M'),
+        'girls_count': sum(1 for child in children if child.gender == 'F'),
+        'health_alerts_count': sum(1 for child in children if child.allergies or child.medical_notes),
+        'transport_count': sum(1 for child in children if child.needs_transport),
+    }
+    filename = f"liste_classe_{slugify(str(bible_class)) or bible_class.pk}.pdf"
+    return PDFService.generate_pdf(
+        'bibleclub/pdf/class_children_list.html',
+        context,
+        filename=filename,
+        request=request,
+    )
 
 
 @login_required
@@ -402,6 +434,33 @@ def child_delete(request, pk):
 
 
 @login_required
+@role_required('admin', 'secretariat', 'responsable_club')
+@require_POST
+def child_link_church_record(request, pk):
+    """Créer ou relier la fiche membre d'un enfant qui appartient à l'église.
+
+    Sans fiche membre, l'enfant reste absent de l'annuaire et des sélecteurs
+    qui n'interrogent que ``Member`` : famille, groupes, départements.
+    """
+    child = get_object_or_404(Child, pk=pk)
+
+    try:
+        with transaction.atomic():
+            member, created = link_or_create_member(child)
+            child.save(update_fields=['linked_member'])
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    else:
+        messages.success(
+            request,
+            f"Fiche membre créée pour {member.full_name}."
+            if created
+            else f"{member.full_name} est relié(e) à la fiche membre {member.member_id}.",
+        )
+    return redirect('bibleclub:child_detail', pk=pk)
+
+
+@login_required
 @club_staff_required
 @child_access_required
 def child_detail(request, pk):
@@ -447,6 +506,26 @@ def child_print_registration(request, pk):
         filename=filename,
         request=request,
     )
+
+
+@login_required
+@club_staff_required
+@child_access_required
+@never_cache
+def child_engagement_form(request, pk):
+    """Affiche la fiche d'engagement signée (PDF) de l'enfant."""
+    child = get_object_or_404(Child, pk=pk)
+    if not child.engagement_form:
+        raise Http404("Aucune fiche d'engagement pour cet enfant.")
+
+    try:
+        engagement_file = child.engagement_form.open('rb')
+    except Exception:
+        logger.warning("Fiche d'engagement illisible pour l'enfant %s", child.pk, exc_info=True)
+        raise Http404("Fiche d'engagement indisponible.")
+
+    filename = f"fiche_engagement_{slugify(child.last_name)}_{slugify(child.first_name)}.pdf"
+    return FileResponse(engagement_file, content_type='application/pdf', filename=filename)
 
 
 @login_required

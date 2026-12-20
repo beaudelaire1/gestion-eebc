@@ -47,6 +47,17 @@
             <div class="card-body">
                 <form method="post" enctype="multipart/form-data">
                     {% csrf_token %}
+                    {% if form.errors %}
+                    <div class="alert alert-danger" role="alert">
+                        <p class="mb-1 fw-semibold">Le profil n'a pas été enregistré :</p>
+                        <ul class="mb-0">
+                            {% for field in form %}{% for error in field.errors %}
+                            <li>{{ field.label }} : {{ error }}</li>
+                            {% endfor %}{% endfor %}
+                            {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
 
                     <div class="row mb-3">
                         <div class="col-md-6">
@@ -63,8 +74,9 @@
 
                     <div class="row mb-3">
                         <div class="col-md-6">
-                            <label class="form-label">Email</label>
-                            <input type="email" class="form-control" name="email" value="{{ request.user.email }}">
+                            <label class="form-label" for="profile-email">Email</label>
+                            <input type="email" id="profile-email" class="form-control" value="{{ request.user.email }}" readonly aria-describedby="profile-email-help">
+                            <div id="profile-email-help" class="form-text">Pour changer d'adresse, contactez le secrétariat.</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Téléphone</label>
@@ -74,13 +86,46 @@
 
                     <div class="mb-4">
                         <label class="form-label">Photo</label>
-                        <input type="file" class="form-control" name="photo" accept="image/*">
+                        <input type="file" class="form-control" name="photo" accept="image/jpeg,image/png,image/webp">
+                        <div class="form-text">JPEG, PNG ou WebP, 5 Mo maximum.</div>
                     </div>
 
                     <button type="submit" class="btn btn-primary">
                         <i class="bi bi-check-lg me-2"></i>Enregistrer
                     </button>
                 </form>
+            </div>
+        </div>
+
+        <div class="card mt-4">
+            <div class="card-header">
+                <h6 class="card-title"><i class="bi bi-shield-lock me-2"></i>Sécurité du compte</h6>
+            </div>
+            <div class="card-body">
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                    <div>
+                        <h6 class="mb-1">Double authentification (2FA)</h6>
+                        {% if request.user.two_factor_enabled %}
+                        <p class="text-success mb-0">
+                            <i class="bi bi-check-circle me-1"></i>Activée
+                        </p>
+                        {% else %}
+                        <p class="text-muted mb-0">
+                            Ajoutez un second facteur avec une application d'authentification.
+                        </p>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="{% url 'accounts:two_factor_setup' %}" class="btn btn-outline-primary">
+                            {% if request.user.two_factor_enabled %}Gérer la 2FA{% else %}Activer la 2FA{% endif %}
+                        </a>
+                        {% if request.user.two_factor_enabled %}
+                        <a href="{% url 'accounts:two_factor_backup_codes' %}" class="btn btn-outline-secondary">
+                            Codes de secours
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
             </div>
         </div>
     </div>

@@ -1,7 +1,10 @@
 {% extends 'emails/base_email.html' %}
+{% block title %}Transport accepté · EEBC{% endblock %}
+{% block preheader %}Un chauffeur a accepté votre demande de transport.{% endblock %}
+{% block header_title %}Transport · EEBC{% endblock %}
 
 {% block content %}
-<h2 style="color:#0A36FF;margin:0 0 15px;font-size:18px;">✅ Votre transport est confirmé</h2>
+<h2 style="color:#0A36FF;margin:0 0 15px;font-size:18px;">Votre transport est confirmé</h2>
 
 <p style="color:#333;font-size:15px;line-height:1.7;">Bonjour {{ requester_name|default:"" }},</p>
 
@@ -11,7 +14,7 @@
 <table role="presentation" width="100%" style="background:#f0f7ff;border-radius:10px;border:1px solid #c5ddf8;margin:20px 0;">
 <tr><td style="padding:20px;">
     
-    <h3 style="color:#0A36FF;margin:0 0 15px;font-size:16px;">📋 Détails du trajet</h3>
+    <h3 style="color:#0A36FF;margin:0 0 15px;font-size:16px;">Détails du trajet</h3>
     
     <p style="color:#555;margin:8px 0;font-size:14px;">
         <strong>Date :</strong> {{ transport_request.event_date|date:"l d F Y"|capfirst }}
@@ -38,7 +41,7 @@
 <table role="presentation" width="100%" style="background:#fff5f0;border-radius:10px;border:1px solid #f5d5c8;margin:20px 0;">
 <tr><td style="padding:20px;">
     
-    <h3 style="color:#ff6600;margin:0 0 15px;font-size:16px;">🚗 Votre chauffeur</h3>
+    <h3 style="color:#ff6600;margin:0 0 15px;font-size:16px;">Votre chauffeur</h3>
     
     <p style="color:#555;margin:8px 0;font-size:14px;">
         <strong>Nom :</strong> {{ driver.user.get_full_name }}
@@ -64,7 +67,6 @@
 {% endif %}
 
 <p style="color:#666;font-size:14px;line-height:1.7;margin-top:20px;">
-Merci de faire confiance à EEBC Transport ! 🙏
-</p>
+Merci de faire confiance à EEBC Transport ! </p>
 
 {% endblock %}

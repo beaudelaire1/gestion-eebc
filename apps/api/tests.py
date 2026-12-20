@@ -434,7 +434,8 @@ class ProfileAPITests(APITestCase):
         # Verify changes
         self.user.refresh_from_db()
         self.assertEqual(self.user.phone, '0594999999')
-        self.assertEqual(self.user.email, 'newemail@example.com')
+        # L'email n'est plus modifiable en libre-service : il rattache les dons.
+        self.assertEqual(self.user.email, 'test@example.com')
 
 
 class DeviceRegistrationAPITests(APITestCase):
@@ -532,6 +533,53 @@ class DonationAPITests(APITestCase):
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data['success'])
+
+    def _donation(self, email, session, **kwargs):
+        from apps.finance.models import OnlineDonation
+        return OnlineDonation.objects.create(
+            stripe_session_id=session,
+            amount=Decimal('25.00'),
+            donation_type=OnlineDonation._meta.get_field('donation_type').choices[0][0],
+            donor_email=email,
+            **kwargs,
+        )
+
+    def test_donation_cannot_be_modified_or_deleted(self):
+        donation = self._donation('test@example.com', 'cs_own')
+        url = reverse('api:donation-detail', args=[donation.pk])
+
+        for method in ('put', 'patch', 'delete'):
+            response = getattr(self.client, method)(url, {'amount': '1.00', 'status': 'completed'}, format='json')
+            self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED, method)
+
+        donation.refresh_from_db()
+        self.assertEqual(donation.amount, Decimal('25.00'))
+
+    def test_email_change_does_not_expose_another_donor(self):
+        self._donation('victime@example.com', 'cs_victim')
+
+        self.client.put(reverse('api:profile'), {'email': 'victime@example.com'}, format='json')
+        response = self.client.get(reverse('api:donation-list'))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        payload = response.data.get('results', response.data)
+        self.assertEqual(len(payload), 0)
+
+    def test_account_without_email_sees_no_anonymous_donation(self):
+        self.user.email = ''
+        self.user.save(update_fields=['email'])
+        self._donation('', 'cs_blank')
+
+        response = self.client.get(reverse('api:donation-list'))
+        payload = response.data.get('results', response.data)
+        self.assertEqual(len(payload), 0)
+
+    def test_own_donation_by_email_is_listed(self):
+        self._donation('TEST@example.com', 'cs_mine')
+
+        response = self.client.get(reverse('api:donation-list'))
+        payload = response.data.get('results', response.data)
+        self.assertEqual(len(payload), 1)
 
 
 class PublicApiTests(APITestCase):

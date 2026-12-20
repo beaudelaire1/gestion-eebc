@@ -189,7 +189,7 @@
                                 <span class="event-time">{% if event.start_time %}{{ event.start_time|time:"H:i" }} {% endif %}</span>
                                 <span class="event-title">{{ event.title|truncatechars:16 }}</span>
                                 {% if event.location %}
-                                <span class="event-location">📍{{ event.location|truncatechars:12 }}</span>
+                                <span class="event-location">· {{ event.location|truncatechars:12 }}</span>
                                 {% endif %}
                             </div>
                             {% endfor %}

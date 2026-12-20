@@ -1,10 +1,13 @@
 """
 Tests pour l'app imports — modèle ImportLog.
 """
+import io
+
 import pytest
 from django.core.files.storage import FileSystemStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from openpyxl import Workbook
 
 from apps.accounts.models import User
 from apps.imports.models import ImportLog
@@ -47,9 +50,14 @@ class TestImportCreateView:
 
         monkeypatch.setattr('apps.imports.views.ExcelImportService.process_import', _noop_process_import)
 
+        workbook = Workbook()
+        workbook.active.append(['nom', 'prenom'])
+        workbook.active.append(['Doe', 'Jane'])
+        workbook_data = io.BytesIO()
+        workbook.save(workbook_data)
         uploaded = SimpleUploadedFile(
             'children.xlsx',
-            b'fake-xlsx-content',
+            workbook_data.getvalue(),
             content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         )
 
@@ -137,7 +145,7 @@ class TestChildClassImport:
         from apps.imports.services import generate_template_excel
         from apps.imports.views import _get_column_descriptions, _get_required_columns, _get_column_formats
         columns = generate_template_excel('children').columns
-        assert len(columns) == 25
+        assert len(columns) == 27
         assert list(columns[-5:]) == [
             'classe_nom', 'classe_age_min', 'classe_age_max', 'classe_salle', 'classe_capacite'
         ]

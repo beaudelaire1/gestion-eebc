@@ -13,6 +13,16 @@ urlpatterns = [
     path('<int:pk>/edit/', views.member_edit, name='edit'),
     path('<int:pk>/delete/', views.member_delete, name='delete'),
     path('<int:pk>/print/', sv.member_print_registration, name='print_registration'),
+    path(
+        '<int:pk>/link-youth-record/',
+        views.member_link_youth_record,
+        name='link_youth_record',
+    ),
+    path(
+        '<int:pk>/link-bibleclub-record/',
+        views.member_link_bibleclub_record,
+        name='link_bibleclub_record',
+    ),
 
     # Carte des membres
     path('map/', admin_views.members_map_view, name='map'),
@@ -23,6 +33,7 @@ urlpatterns = [
     path('families/create/', sv.family_create, name='family_create'),
     path('families/<int:pk>/', sv.family_detail, name='family_detail'),
     path('families/<int:pk>/edit/', sv.family_edit, name='family_edit'),
+    path('families/<int:pk>/delete/', sv.family_delete, name='family_delete'),
     path('families/<int:pk>/add-member/', sv.family_add_member, name='family_add_member'),
     path('api/member/<int:pk>/data/', sv.member_api_data, name='member_api_data'),
 

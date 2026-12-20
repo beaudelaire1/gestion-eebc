@@ -97,6 +97,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',  # Must be before SessionTimeoutMiddleware
     'apps.accounts.middleware.ForcePasswordChangeMiddleware',
+    'apps.accounts.middleware.OrdinaryMemberAccessMiddleware',
     'apps.core.middleware.SessionTimeoutMiddleware',  # Session timeout middleware
     'apps.core.middleware.RateLimitMiddleware',  # Rate limiting middleware
     'apps.core.signals.AuditMiddleware',  # Audit logging middleware
@@ -115,6 +116,8 @@ SESSION_TIMEOUT_MINUTES = int(os.environ.get('SESSION_TIMEOUT_MINUTES', 30))
 # Paths excluded from session timeout tracking (e.g., API heartbeat endpoints)
 SESSION_TIMEOUT_EXCLUDED_PATHS = [
     '/api/heartbeat/',
+    '/health/ping/',
+    '/healthz/ping/',
     '/static/',
     '/media/',
 ]
@@ -241,6 +244,8 @@ RATE_LIMIT_WINDOW = int(os.environ.get('RATE_LIMIT_WINDOW', 60))
 
 # Paths excluded from rate limiting
 RATE_LIMIT_EXCLUDED_PATHS = [
+    '/health/ping/',
+    '/healthz/ping/',
     '/static/',
     '/media/',
     '/admin/jsi18n/',
@@ -276,6 +281,16 @@ TEMPLATES = [
 
 
 # =============================================================================
+# MESSAGES (mapping vers les classes CSS Bootstrap)
+# =============================================================================
+from django.contrib.messages import constants as messages_constants
+
+MESSAGE_TAGS = {
+    messages_constants.ERROR: 'danger',
+}
+
+
+# =============================================================================
 # PASSWORD VALIDATION
 # =============================================================================
 AUTH_PASSWORD_VALIDATORS = [
@@ -303,6 +318,19 @@ TIME_ZONE = 'America/Cayenne'
 USE_I18N = True
 USE_TZ = True
 
+
+# =============================================================================
+# DOUBLE AUTHENTIFICATION (2FA)
+# =============================================================================
+# Les comptes portant un rôle privilégié (tout rôle autre que « membre », plus
+# le staff et les superutilisateurs) doivent enrôler un second facteur avant de
+# pouvoir utiliser l'application. Ce sont les comptes qui accèdent aux données
+# membres, aux finances et aux dossiers pastoraux.
+# Passer à False permet d'étaler le déploiement au lieu de bloquer tous les
+# responsables dès la mise en production.
+TWO_FACTOR_ENFORCED_FOR_PRIVILEGED_ROLES = os.environ.get(
+    'TWO_FACTOR_ENFORCED_FOR_PRIVILEGED_ROLES', 'True'
+).lower() in ('true', '1', 'yes')
 
 # =============================================================================
 # STATIC & MEDIA FILES
@@ -580,7 +608,8 @@ if DEBUG:
 # Jazzmin theme and UI customization
 JAZZMIN_SETTINGS = {
     "site_title": "EEBC Admin",
-    "site_header": "Gestion Église Baptiste de Cayenne",
+    # Même dénomination que le site public et les reçus (apps/core/church.py).
+    "site_header": "Église Évangélique Baptiste de Cabassou",
     "site_brand": "EEBC",
     
     # Navigation customization
