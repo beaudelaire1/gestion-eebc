@@ -19,7 +19,7 @@ section fixe l'exigence ; le reste du document dit comment la tenir.
 | **2** supports différents | disque du VPS (bloc) + stockage objet S3 | — |
 | **1** copie hors site | deux, chez **deux fournisseurs distincts de netcup et entre eux**, avec des comptes et des clés distincts | `backup_encrypt_upload.sh` échoue si la seconde destination manque |
 | **1** copie immuable | Backblaze B2 : Object Lock en mode COMPLIANCE (`BACKUP_OBJECT_LOCK_DAYS=30`) : ni une erreur, ni un rançongiciel, ni le détenteur des clés ne peut effacer une sauvegarde avant 30 jours. Cloudflare R2 : règle de rétention du bucket, qui bloque les suppressions mais qu'un administrateur du compte Cloudflare peut retirer (§ 4.5) | B2 : en-tête `x-amz-object-lock-retain-until-date` ; R2 : suppression refusée (HTTP 409 `ObjectLockedByBucketPolicy`) |
-| **0** erreur à la restauration | contrôle **automatique mensuel** qui télécharge la dernière copie hors site, la déchiffre et la restaure dans une base jetable (`deploy/verify_offsite_backup.sh`) + exercice manuel trimestriel chronométré | sonde de restauration verte, journal § 8 |
+| **0** erreur à la restauration | contrôle **automatique mensuel** qui télécharge la dernière copie hors site, la déchiffre, compare son empreinte SHA-256 à celle jointe à l'envoi (AES-CBC n'authentifie pas le contenu : sans elle, un fichier altéré pourrait passer) et la restaure dans une base jetable (`deploy/verify_offsite_backup.sh`) + exercice manuel trimestriel chronométré | sonde de restauration verte, journal § 8 |
 
 Objectifs de reprise, à inscrire au contrat avec l'église :
 

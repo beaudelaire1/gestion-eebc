@@ -248,6 +248,13 @@ LOCAL_ENC_SIZE="$(wc -c <"$ENC")"
 # Content-MD5 : exigé par S3 pour poser un verrou Object Lock, et contrôle
 # d'intégrité de bout en bout dans tous les cas.
 CONTENT_MD5="$(openssl dgst -md5 -binary "$ENC" | openssl base64)"
+# Empreinte du dump EN CLAIR, jointe à l'objet (métadonnée sha256). Le
+# chiffrement AES-CBC n'authentifie pas le contenu : un fichier altéré peut
+# encore se déchiffrer. verify_offsite_backup.sh compare cette empreinte après
+# déchiffrement, avant toute restauration. Elle porte sur le clair, que seul le
+# détenteur de la passphrase connaît : un fichier modifié ne peut pas être mis
+# en accord avec elle.
+PLAIN_SHA256="$(sha256sum "$DUMP" | cut -d' ' -f1)"
 
 upload_to() {
     local label="$1" bucket="$2" endpoint="$3" key_id="$4" secret="$5" region="$6" lock="$7"
@@ -271,7 +278,8 @@ upload_to() {
 
         echo "--- [$label] envoi vers s3://${bucket}/${KEY}"
         aws "${args[@]}" s3api put-object --bucket "$bucket" --key "$KEY" \
-            --body "$ENC" --content-md5 "$CONTENT_MD5" "${lock_args[@]}" >/dev/null \
+            --body "$ENC" --content-md5 "$CONTENT_MD5" --metadata "sha256=$PLAIN_SHA256" \
+            "${lock_args[@]}" >/dev/null \
             || { echo "[$label] envoi impossible" >&2; exit 1; }
 
         local remote_size
@@ -281,7 +289,14 @@ upload_to() {
             echo "[$label] taille distante ($remote_size) différente de la locale ($LOCAL_ENC_SIZE)" >&2
             exit 1
         fi
-        echo "[$label] objet vérifié : $remote_size octets"
+        local remote_sha
+        remote_sha="$(aws "${args[@]}" s3api head-object --bucket "$bucket" --key "$KEY" \
+            --query Metadata.sha256 --output text 2>/dev/null || echo absent)"
+        if [[ "$remote_sha" != "$PLAIN_SHA256" ]]; then
+            echo "[$label] empreinte distante ($remote_sha) absente ou différente" >&2
+            exit 1
+        fi
+        echo "[$label] objet vérifié : $remote_size octets, empreinte sha256 jointe"
 
         # Avec Object Lock, la purge revient à la règle de cycle de vie du
         # bucket : une suppression avant l'échéance serait refusée, et c'est
@@ -296,8 +311,26 @@ upload_to() {
         esac
 
         echo "[$label] rétention distante : $RETENTION_DAYS jours"
-        local cutoff
+        local cutoff versioning
         cutoff="$(date -u -d "-${RETENTION_DAYS} days" +%Y-%m-%d)"
+        versioning="$(aws "${args[@]}" s3api get-bucket-versioning --bucket "$bucket" \
+            --query Status --output text 2>/dev/null || echo None)"
+        if [[ "$versioning" == Enabled || "$versioning" == Suspended ]]; then
+            # Sur un bucket versionné, delete-object sans VersionId ne pose
+            # qu'un marqueur de suppression : la version reste stockée et
+            # facturée. Chaque version expirée, marqueurs compris, est donc
+            # supprimée par son identifiant.
+            aws "${args[@]}" s3api list-object-versions --bucket "$bucket" --prefix "${BACKUP_S3_PREFIX}/" \
+                --query "[Versions, DeleteMarkers][] | [?LastModified<='${cutoff}'].[Key, VersionId]" \
+                --output text 2>/dev/null \
+                | while read -r old_key version_id; do
+                    [[ -n "$old_key" && "$old_key" != "None" && -n "$version_id" ]] || continue
+                    echo "  [$label] suppression : $old_key (version $version_id)"
+                    aws "${args[@]}" s3api delete-object --bucket "$bucket" --key "$old_key" \
+                        --version-id "$version_id" >/dev/null || true
+                done
+            exit 0
+        fi
         aws "${args[@]}" s3api list-objects-v2 --bucket "$bucket" --prefix "${BACKUP_S3_PREFIX}/" \
             --query "Contents[?LastModified<='${cutoff}'].Key" --output text 2>/dev/null \
             | tr '\t' '\n' | while read -r old_key; do
