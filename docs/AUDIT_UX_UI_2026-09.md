@@ -1,7 +1,7 @@
 # Audit UX/UI — EEBC Gestion
 
-Date : 2026-09-01  
-Branche auditée : `develop`  
+Date : 2026-09-01\
+Branche auditée : `develop`\
 Périmètre : site public (`templates/public*`, `apps/core` site vitrine) et application interne `/app` (`templates/base.html`, dashboard, composants partagés).
 
 ## 1. Compréhension du besoin
@@ -21,41 +21,41 @@ L’objectif est d’améliorer l’expérience publique et l’application inte
 
 ### Critique / fort impact
 
-1. **L’application `/app` n’avait pas de lien d’évitement ni de cible principale focusable.**  
+1. **L’application `/app` n’avait pas de lien d’évitement ni de cible principale focusable.**\
    `templates/base.html` rendait `<main class="main-content">` sans `id`, alors que la navigation latérale est longue. Impact : navigation clavier et lecteurs d’écran pénalisés.
 
-2. **Deux systèmes de toasts coexistaient.**  
+2. **Deux systèmes de toasts coexistaient.**\
    `templates/base.html` incluait `components/toast_container.html` **et** `static/js/toasts.js`; le composant convertissait tous les `.alert`, y compris des erreurs de formulaire, ce qui pouvait masquer des retours de validation importants.
 
-3. **Le sélecteur de thème utilisait des `div` cliquables.**  
+3. **Le sélecteur de thème utilisait des `div` cliquables.**\
    Les options de thème étaient accessibles à la souris mais pas nativement au clavier ni avec un état `aria-pressed`.
 
-4. **Le carrousel public utilisait des puces `div` cliquables.**  
+4. **Le carrousel public utilisait des puces `div` cliquables.**\
    Les points de navigation n’étaient pas des boutons et ne portaient ni nom accessible ni état courant.
 
 ### Majeur
 
-5. **Styles inline massifs dans les templates.**  
+5. **Styles inline massifs dans les templates.**\
    Analyse statique : 949 occurrences de `style=`, réparties ainsi : 489 dans les templates d'e-mails (le CSS inline y est **requis** par les clients de messagerie : ne pas convertir), ~36 dans les documents print/PDF (rendus autonomes WeasyPrint), 82 valeurs dynamiques (`{{ ... }}`) et ~330 statiques dans les pages web. Ce sont ces ~330 qui fragmentent la charte et compliquent les thèmes sombres.
 
-6. **Règles CSS trop globales.**  
+6. **Règles CSS trop globales.**\
    `components.css` applique `*` pour la police et `themes.css` impose une transition sur tous les éléments. La couche d’application des thèmes utilise ensuite de nombreux `!important`, ce qui rend les contrastes difficiles à garantir sur les 23 thèmes.
 
-7. **Hiérarchie de titres à risque sur l’accueil public.**  
+7. **Hiérarchie de titres à risque sur l’accueil public.**\
    Quand le carrousel est actif, chaque slide rend un `h1`; une page peut donc exposer plusieurs titres principaux.
 
-8. **Recherche globale absente sur mobile.**  
+8. **Recherche globale absente sur mobile.**\
    La recherche du top bar est masquée en `d-none d-md-block`, sans point d’entrée équivalent sur petit écran.
 
 ### Moyen / amélioration continue
 
-9. **État du sidebar mobile insuffisamment synchronisé.**  
+9. **État du sidebar mobile insuffisamment synchronisé.**\
    L’overlay restait `aria-hidden="true"` en permanence et le sidebar n’était pas masqué proprement lorsqu’il était fermé sur mobile.
 
-10. **Liens externes nouveaux onglets pas tous sécurisés.**  
+10. **Liens externes nouveaux onglets pas tous sécurisés.**\
     Analyse statique : 44 `target="_blank"`, dont 28 sans `rel="noopener noreferrer"` détecté par le script local.
 
-11. **Composants de données sans sémantique suffisante.**  
+11. **Composants de données sans sémantique suffisante.**\
     Les barres de progression du dashboard et l’anneau de présence n’exposaient pas explicitement leur valeur aux technologies d’assistance.
 
 ## 4. Corrections appliquées

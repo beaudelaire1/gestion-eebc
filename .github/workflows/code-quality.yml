@@ -9,6 +9,11 @@ on:
 jobs:
   code-quality:
     runs-on: ubuntu-latest
+    # L'étape « Comment PR with results » publie un commentaire : sans cette
+    # permission, le jeton par défaut est en lecture seule et le job échoue.
+    permissions:
+      contents: read
+      pull-requests: write
 
     steps:
     - uses: actions/checkout@v4

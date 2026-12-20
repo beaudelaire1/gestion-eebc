@@ -29,7 +29,7 @@
                                 {% if user_detail.phone %}
                                     <i class="bi bi-telephone"></i> {{ user_detail.phone }}<br>
                                 {% endif %}
-                                <i class="bi bi-person-badge"></i> 
+                                <i class="bi bi-person-badge"></i>
                                 {% if user_detail.roles %}
                                     {% for role in user_detail.roles %}{{ role|capfirst }}{% if not forloop.last %}, {% endif %}{% endfor %}
                                 {% else %}

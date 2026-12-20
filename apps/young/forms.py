@@ -1,6 +1,7 @@
 """Formulaires pour le module Jeunesse."""
 
 from django import forms
+from django.db.models import Q
 from apps.core.forms import EnhancedModelForm, make_field_searchable
 from apps.core.health_consent import HealthConsentFormMixin
 from apps.members.models import Member
@@ -69,7 +70,13 @@ class YoungMemberForm(HealthConsentFormMixin, EnhancedModelForm):
         # groupes d'église de la rubrique Gestion. Un menu vide n'expliquait pas
         # laquelle des deux listes il fallait alimenter.
         group_field = self.fields['group']
-        group_field.queryset = YouthGroup.objects.filter(is_active=True)
+        groups = YouthGroup.objects.filter(is_active=True)
+        current_group_id = getattr(self.instance, 'group_id', None)
+        if current_group_id:
+            # Un groupe désactivé reste proposé à la fiche qui y est rattachée :
+            # sinon une modification sans rapport effacerait ce rattachement.
+            groups = YouthGroup.objects.filter(Q(is_active=True) | Q(pk=current_group_id))
+        group_field.queryset = groups
         group_field.empty_label = "— Aucun groupe —"
         if not group_field.queryset.exists():
             group_field.help_text = (

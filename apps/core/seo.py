@@ -381,17 +381,23 @@ def breadcrumb_graph(request, trail):
     }
 
 
-def dumps(payload):
-    """Sérialise un graphe pour insertion dans un ``<script>``.
+# Mêmes échappements que la balise ``json_script`` de Django : aucun ``<``,
+# ``>`` ni ``&`` ne subsiste dans la sortie, qui ne peut donc ni fermer la
+# balise ``<script>`` ni ouvrir un commentaire HTML.
+_SCRIPT_ESCAPES = {ord('<'): '\\u003C', ord('>'): '\\u003E', ord('&'): '\\u0026'}
 
-    ``</`` est neutralisé : une description contenant ``</script>`` fermerait
-    la balise et casserait la page.
+
+def dumps(payload):
+    """Sérialise un graphe pour insertion dans un ``<script type="application/ld+json">``.
+
+    Les données viennent de l'administration (titres, descriptions) : une
+    description contenant ``</script>`` fermerait sinon la balise.
     """
     return escape_script(json.dumps(payload, ensure_ascii=False, indent=None))
 
 
 def escape_script(raw):
-    return raw.replace('</', '<\\/')
+    return raw.translate(_SCRIPT_ESCAPES)
 
 
 def meta_description(site_settings):

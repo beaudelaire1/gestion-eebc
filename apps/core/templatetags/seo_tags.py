@@ -9,11 +9,19 @@ sortie, sans requête supplémentaire.
 from django import template
 from django.templatetags.static import static
 from django.urls import NoReverseMatch, reverse
+from django.utils.html import format_html_join
 from django.utils.safestring import mark_safe
 
 from apps.core import seo
 
 register = template.Library()
+
+
+def _json_ld(payload):
+    """JSON-LD prêt pour un ``<script>`` : ``seo.dumps`` échappe ``<``, ``>`` et ``&``."""
+    # Sûr : seo.dumps échappe <, > et & (mêmes règles que json_script de Django).
+    # nosemgrep: python.django.security.audit.avoid-mark-safe.avoid-mark-safe
+    return mark_safe(seo.dumps(payload))  # nosec B308 B703
 
 
 # Fil d'Ariane par vue : (libellé, nom d'URL du parent).
@@ -81,7 +89,7 @@ def organization_jsonld(context):
         context.get('sites') or [],
         _logo_url(context, request),
     )
-    return mark_safe(seo.dumps(payload))
+    return _json_ld(payload)
 
 
 @register.simple_tag(takes_context=True)
@@ -93,7 +101,7 @@ def article_jsonld(context, article):
     payload = seo.article_graph(
         request, article, context.get('settings'), _logo_url(context, request)
     )
-    return mark_safe(seo.dumps(payload))
+    return _json_ld(payload)
 
 
 @register.simple_tag(takes_context=True)
@@ -105,7 +113,7 @@ def event_jsonld(context, event):
     payload = seo.event_graph(
         request, event, context.get('settings'), _logo_url(context, request)
     )
-    return mark_safe(seo.dumps(payload))
+    return _json_ld(payload)
 
 
 @register.simple_tag(takes_context=True)
@@ -134,7 +142,7 @@ def breadcrumb_jsonld(context):
         return ""
 
     payload = seo.breadcrumb_graph(request, trail)
-    return mark_safe(seo.dumps(payload))
+    return _json_ld(payload)
 
 
 def _current_title(context):
@@ -156,14 +164,16 @@ def _reverse(name):
 def geo_meta(context):
     """Balises de géolocalisation, tirées du premier site géocodé."""
     coords = seo.geo_tags(context.get('sites') or [])
+    # La ville vient de la fiche du site, saisie dans l'administration :
+    # format_html_join l'échappe avant de l'écrire dans l'attribut.
     tags = [
-        f'<meta name="geo.region" content="{seo.COUNTRY_CODE}">',
-        f'<meta name="geo.placename" content="{coords["placename"]}">',
+        ('geo.region', seo.COUNTRY_CODE),
+        ('geo.placename', coords['placename']),
     ]
     if coords['position']:
-        tags.append(f'<meta name="geo.position" content="{coords["position"]}">')
-        tags.append(f'<meta name="ICBM" content="{coords["icbm"]}">')
-    return mark_safe("\n    ".join(tags))
+        tags.append(('geo.position', coords['position']))
+        tags.append(('ICBM', coords['icbm']))
+    return format_html_join("\n    ", '<meta name="{}" content="{}">', tags)
 
 
 @register.simple_tag

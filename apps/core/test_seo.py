@@ -194,5 +194,18 @@ def test_the_serializer_neutralises_a_closing_script_tag():
     """Un titre malveillant ou maladroit ne doit pas fermer la balise."""
     rendered = seo.dumps({'name': '</script><img src=x>'})
 
-    assert '</script>' not in rendered
-    assert json.loads(rendered.replace('<\\/', '</'))['name'] == '</script><img src=x>'
+    assert '<' not in rendered and '>' not in rendered
+    assert json.loads(rendered)['name'] == '</script><img src=x>'
+
+
+def test_geo_meta_escapes_the_site_city(rf, church):
+    """La ville saisie dans l'administration ne doit pas sortir de l'attribut."""
+    from django.template import Context, Template
+
+    Site.objects.update(city='Cayenne"><script>alert(1)</script>')
+    html = Template('{% load seo_tags %}{% geo_meta %}').render(
+        Context({'sites': list(Site.objects.all())})
+    )
+
+    assert '<script>' not in html
+    assert 'content="Cayenne&quot;&gt;&lt;script&gt;' in html

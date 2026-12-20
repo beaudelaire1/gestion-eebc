@@ -154,6 +154,31 @@ def link_or_create_profile(member, model):
             "Complétez d'abord la fiche membre : " + " et ".join(missing) + "."
         )
 
+    # Une fiche saisie ou importée à part peut déjà décrire cette personne sans
+    # lui être reliée : la relier plutôt que d'en créer une seconde, qui
+    # laisserait présences, classe et santé sur l'originale.
+    unlinked = list(
+        model.objects.filter(
+            linked_member__isnull=True,
+            first_name__iexact=member.first_name,
+            last_name__iexact=member.last_name,
+            date_of_birth=member.date_of_birth,
+        )[:2]
+    )
+    if len(unlinked) > 1:
+        raise ValidationError(
+            "Plusieurs fiches non reliées portent ce nom et cette date de naissance : "
+            "reliez la bonne fiche à la main."
+        )
+    if unlinked:
+        profile = unlinked[0]
+        profile.linked_member = member
+        update_fields = ['linked_member']
+        if copy_photo(member, profile):
+            update_fields.append('photo')
+        profile.save(update_fields=update_fields)
+        return profile, False
+
     target_fields = {
         field.name
         for field in model._meta.get_fields()

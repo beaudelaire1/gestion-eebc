@@ -1139,7 +1139,7 @@ class BudgetRequest(models.Model):
         calcul appartient au modèle, où les deux valeurs sont des Decimal.
         """
         return (self.approved_amount or Decimal('0.00')) - (self.requested_amount or Decimal('0.00'))
-    
+
     # Catégorie et entité
     category = models.ForeignKey(
         BudgetCategory,

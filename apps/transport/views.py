@@ -252,7 +252,7 @@ def transport_request_detail(request, pk):
             'requester_member__family',
             'requester_young__user',
             'requester_young__family',
-        ), 
+        ),
         pk=pk
     )
 

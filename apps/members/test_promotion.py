@@ -296,3 +296,28 @@ def test_a_missing_photo_file_does_not_block_the_promotion(young, settings, tmp_
 
     assert created is True
     assert not member.photo
+
+
+def test_registration_links_an_existing_unlinked_profile(adult_member):
+    """Une fiche jeune saisie à part est reliée, pas dupliquée."""
+    existing = YoungMember.objects.create(
+        first_name='ruth', last_name='ANSELME', date_of_birth=adult_member.date_of_birth, gender='F',
+    )
+
+    young, created = link_or_create_profile(adult_member, YoungMember)
+
+    assert created is False
+    assert young == existing
+    assert young.linked_member == adult_member
+    assert YoungMember.objects.count() == 1
+
+
+def test_registration_refuses_ambiguous_unlinked_profiles(adult_member):
+    for _ in range(2):
+        YoungMember.objects.create(
+            first_name='Ruth', last_name='Anselme', date_of_birth=adult_member.date_of_birth, gender='F',
+        )
+
+    with pytest.raises(ValidationError):
+        link_or_create_profile(adult_member, YoungMember)
+    assert YoungMember.objects.filter(linked_member=adult_member).count() == 0

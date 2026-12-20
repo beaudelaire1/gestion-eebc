@@ -84,3 +84,13 @@ def test_member_preferences_keep_email_and_whatsapp_independent():
 
     assert member.notify_by_email is True
     assert member.notify_by_whatsapp is False
+
+
+def test_whatsapp_checkbox_is_a_real_choice():
+    """La case WhatsApp était masquée à l'exécution : aucune annonce ne partait par WhatsApp."""
+    from django import forms as django_forms
+
+    from apps.communication.forms import AnnouncementForm
+
+    widget = AnnouncementForm().fields["notify_by_sms"].widget
+    assert not isinstance(widget, django_forms.HiddenInput)
