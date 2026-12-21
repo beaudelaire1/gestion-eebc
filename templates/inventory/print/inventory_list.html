@@ -24,7 +24,6 @@
             <th>Nom</th>
             <th>Catégorie</th>
             <th class="text-center">Quantité</th>
-            <th class="text-center">Qté Min</th>
             <th>Emplacement</th>
             <th class="text-center">État</th>
         </tr>
@@ -35,14 +34,13 @@
             <td><strong>{{ item.name }}</strong></td>
             <td>{{ item.category|default:"-" }}</td>
             <td class="text-center">{{ item.quantity }}</td>
-            <td class="text-center">{{ item.min_quantity|default:"-" }}</td>
             <td>{{ item.location|default:"-" }}</td>
             <td class="text-center">
                 {% if item.condition %}{{ item.get_condition_display }}{% else %}-{% endif %}
             </td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="text-center">Aucun article trouvé</td></tr>
+        <tr><td colspan="5" class="text-center">Aucun article trouvé</td></tr>
         {% endfor %}
     </tbody>
 </table>

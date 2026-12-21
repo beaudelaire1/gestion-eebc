@@ -28,7 +28,7 @@
                 <h1 class="h2 mb-3">{{ announcement.title }}</h1>
                 <div class="text-muted small d-flex flex-wrap gap-2 mb-4">
                     {% if announcement.created_by %}
-                    <span><i class="bi bi-person me-1"></i>{{ announcement.created_by.get_full_name|default:announcement.created_by.username }}</span>
+                    <span><i class="bi bi-person me-1"></i>{% firstof announcement.created_by.get_full_name announcement.created_by.username %}</span>
                     {% endif %}
                     <span><i class="bi bi-calendar3 me-1"></i>{{ announcement.created_at|date:'d/m/Y à H:i' }}</span>
                     {% if announcement.start_date %}

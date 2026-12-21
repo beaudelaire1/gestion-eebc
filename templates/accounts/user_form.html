@@ -86,7 +86,7 @@
                                                    id="role_{{ role_value }}" 
                                                    name="roles" 
                                                    value="{{ role_value }}"
-                                                   {% if role_value in user_detail.roles %}checked{% endif %}>
+                                                   {% if role_value in current_roles %}checked{% endif %}>
                                             <label class="form-check-label" for="role_{{ role_value }}">
                                                 {{ role_label }}
                                             </label>

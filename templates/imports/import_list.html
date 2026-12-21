@@ -276,7 +276,7 @@
                                 <div class="avatar avatar--sm me-2">
                                     {{ import_log.imported_by.first_name|slice:":1"|upper }}{{ import_log.imported_by.last_name|slice:":1"|upper }}
                                 </div>
-                                <span>{{ import_log.imported_by.get_full_name|default:import_log.imported_by.username }}</span>
+                                <span>{% firstof import_log.imported_by.get_full_name import_log.imported_by.username %}</span>
                             </div>
                         </td>
                         <td class="table__cell">

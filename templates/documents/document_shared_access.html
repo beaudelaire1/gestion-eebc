@@ -35,7 +35,7 @@
         <div class="shared-meta">
             {{ document.file_size_display }} &middot; {{ document.get_media_type_display }} &middot; {{ document.extension|upper }}
             <br>
-            Partagé par {{ share.shared_by.get_full_name|default:share.shared_by.username }} le {{ share.shared_at|date:"d/m/Y" }}
+            Partagé par {% firstof share.shared_by.get_full_name share.shared_by.username %} le {{ share.shared_at|date:"d/m/Y" }}
         </div>
 
         {% if share.message %}

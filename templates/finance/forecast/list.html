@@ -597,7 +597,7 @@
                     </span>
                     <span>
                         <i class="bi bi-person"></i>
-                        {% if forecast.created_by %}{{ forecast.created_by.get_full_name|default:forecast.created_by.username }}{% else %}Système{% endif %}
+                        {% if forecast.created_by %}{% firstof forecast.created_by.get_full_name forecast.created_by.username %}{% else %}Système{% endif %}
                     </span>
                     <span>
                         <i class="bi bi-clock-history"></i>

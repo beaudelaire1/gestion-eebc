@@ -51,7 +51,7 @@
                                     <div class="col-md-6">
                                         <label class="form-check border rounded p-3 h-100" for="user_{{ user.pk }}">
                                             <input class="form-check-input me-2" type="checkbox" name="users" id="user_{{ user.pk }}" value="{{ user.pk }}">
-                                            <span class="fw-semibold">{{ user.get_full_name|default:user.username }}</span>
+                                            <span class="fw-semibold">{% firstof user.get_full_name user.username %}</span>
                                             {% if user.email %}
                                                 <br><small class="text-muted">{{ user.email }}</small>
                                             {% endif %}

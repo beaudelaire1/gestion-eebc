@@ -280,9 +280,11 @@ def groups_dashboard(request):
     """Dashboard des statistiques de tous les groupes."""
     groups = Group.objects.filter(is_active=True).select_related('leader')
     
-    # Filtrer par responsable si nécessaire
-    if request.user.has_role('responsable_groupe'):
-        groups = groups.filter(leader=request.user)
+    # Un responsable de groupe ne voit que ses groupes. ``Group.leader`` pointe
+    # vers la fiche membre, pas vers le compte : on passe par Member.user.
+    # Un administrateur qui porte aussi ce rôle garde la vue complète.
+    if request.user.has_role('responsable_groupe') and not request.user.is_admin:
+        groups = groups.filter(leader__user=request.user)
     
     # Calculer les statistiques pour chaque groupe
     groups_stats = []

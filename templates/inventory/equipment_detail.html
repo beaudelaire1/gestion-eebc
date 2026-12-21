@@ -105,7 +105,7 @@
                         {% if equipment.responsible %}
                         <div class="mb-3">
                             <strong>Responsable:</strong><br>
-                            {{ equipment.responsible.get_full_name|default:equipment.responsible.username }}
+                            {% firstof equipment.responsible.get_full_name equipment.responsible.username %}
                         </div>
                         {% endif %}
                     </div>
@@ -213,7 +213,7 @@
                                         <h6 class="mb-1">{{ log.get_action_display }}</h6>
                                         <p class="text-muted mb-1">
                                             {% if log.user %}
-                                            Par {{ log.user.get_full_name|default:log.user.username }}
+                                            Par {% firstof log.user.get_full_name log.user.username %}
                                             {% else %}
                                             Par un utilisateur anonyme
                                             {% endif %}

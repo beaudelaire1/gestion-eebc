@@ -10,7 +10,6 @@ from django.views.generic import View, TemplateView
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.contrib import messages
 from django.http import HttpResponse, JsonResponse
-from django.db.models import F
 from django.shortcuts import get_object_or_404, render, redirect
 from django.utils import timezone
 from datetime import datetime
@@ -1006,24 +1005,26 @@ class DriversExportView(ExportPermissionMixin, BaseExportView):
         from apps.transport.models import DriverProfile
         queryset = DriverProfile.objects.select_related('user')
         
+        # DriverProfile n'a pas de champ is_active : la disponibilité est is_available.
         if self.request.GET.get('active_only') == '1':
-            queryset = queryset.filter(is_active=True)
+            queryset = queryset.filter(is_available=True)
         
         return queryset.order_by('user__last_name', 'user__first_name')
     
     def get_headers(self):
         return [
-            'Nom', 'Téléphone', 'Véhicule', 'Places', 'Permis', 'Actif'
+            'Nom', 'Téléphone', 'Véhicule', 'Places', 'Immatriculation', 'Disponible'
         ]
     
     def get_row_data(self, driver):
+        vehicle = ' '.join(filter(None, [driver.vehicle_type, driver.vehicle_model]))
         return {
-            'Nom': driver.user.get_full_name(),
-            'Téléphone': driver.phone or '',
-            'Véhicule': driver.vehicle_type or '',
-            'Places': driver.vehicle_capacity or '',
-            'Permis': driver.license_number or '',
-            'Actif': 'Oui' if driver.is_active else 'Non'
+            'Nom': driver.user.get_full_name() or driver.user.username,
+            'Téléphone': driver.user.phone or '',
+            'Véhicule': vehicle,
+            'Places': driver.capacity or '',
+            'Immatriculation': driver.license_plate or '',
+            'Disponible': 'Oui' if driver.is_available else 'Non'
         }
 
 
@@ -1043,14 +1044,14 @@ class DriversPrintView(ExportPermissionMixin, BasePDFView):
         queryset = DriverProfile.objects.select_related('user')
         
         if self.request.GET.get('active_only') == '1':
-            queryset = queryset.filter(is_active=True)
+            queryset = queryset.filter(is_available=True)
         
         return queryset.order_by('user__last_name', 'user__first_name')
     
     def get_context_data(self):
         context = super().get_context_data()
         context['total_drivers'] = context['object_list'].count()
-        context['active_drivers'] = context['object_list'].filter(is_active=True).count()
+        context['active_drivers'] = context['object_list'].filter(is_available=True).count()
         return context
 
 
@@ -1069,21 +1070,20 @@ class InventoryExportView(ExportPermissionMixin, BaseExportView):
     export_filename_prefix = "inventaire"
     
     def get_queryset(self):
-        from apps.inventory.models import Item
-        queryset = Item.objects.select_related('category', 'location')
+        # Le modèle s'appelle Equipment ; ``active`` écarte les équipements supprimés.
+        from apps.inventory.models import Equipment
+        queryset = Equipment.active.select_related('category')
         
         if self.request.GET.get('category_id'):
             queryset = queryset.filter(category_id=self.request.GET.get('category_id'))
-        if self.request.GET.get('location_id'):
-            queryset = queryset.filter(location_id=self.request.GET.get('location_id'))
-        if self.request.GET.get('low_stock') == '1':
-            queryset = queryset.filter(quantity__lte=F('min_quantity'))
+        if self.request.GET.get('location'):
+            queryset = queryset.filter(location__icontains=self.request.GET.get('location'))
         
         return queryset.order_by('name')
     
     def get_headers(self):
         return [
-            'Nom', 'Catégorie', 'Quantité', 'Qté Min', 'Emplacement', 'État'
+            'Nom', 'Catégorie', 'Quantité', 'Emplacement', 'État'
         ]
     
     def get_row_data(self, item):
@@ -1091,9 +1091,8 @@ class InventoryExportView(ExportPermissionMixin, BaseExportView):
             'Nom': item.name,
             'Catégorie': str(item.category) if item.category else '',
             'Quantité': item.quantity,
-            'Qté Min': item.min_quantity or '',
-            'Emplacement': str(item.location) if item.location else '',
-            'État': item.get_condition_display() if hasattr(item, 'get_condition_display') else ''
+            'Emplacement': item.location or '',
+            'État': item.get_condition_display(),
         }
 
 
@@ -1109,13 +1108,13 @@ class InventoryPrintView(ExportPermissionMixin, BasePDFView):
     pdf_filename_prefix = "inventaire"
     
     def get_queryset(self):
-        from apps.inventory.models import Item
-        queryset = Item.objects.select_related('category', 'location')
+        from apps.inventory.models import Equipment
+        queryset = Equipment.active.select_related('category')
         
         if self.request.GET.get('category_id'):
             queryset = queryset.filter(category_id=self.request.GET.get('category_id'))
-        if self.request.GET.get('location_id'):
-            queryset = queryset.filter(location_id=self.request.GET.get('location_id'))
+        if self.request.GET.get('location'):
+            queryset = queryset.filter(location__icontains=self.request.GET.get('location'))
         
         return queryset.order_by('name')
     

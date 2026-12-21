@@ -248,7 +248,7 @@
             </div>
             <div class="doc-meta mt-1">
                 <i class="bi bi-clock me-1"></i>{{ doc.created_at|date:"d/m/Y" }}
-                {% if doc.uploaded_by %}&middot; {{ doc.uploaded_by.get_full_name|default:doc.uploaded_by.username }}{% endif %}
+                {% if doc.uploaded_by %}&middot; {% firstof doc.uploaded_by.get_full_name doc.uploaded_by.username %}{% endif %}
             </div>
             <div class="doc-meta mt-1">
                 {% if doc.visibility == 'private' %}

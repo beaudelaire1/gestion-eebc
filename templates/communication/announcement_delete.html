@@ -25,7 +25,8 @@
                         <h6 class="fw-bold">{{ announcement.title }}</h6>
                         <p class="mb-2">{{ announcement.content|sanitize|striptags|truncatewords:20 }}</p>
                         <small class="text-muted">
-                            Créée par {{ announcement.created_by.get_full_name|default:announcement.created_by.username }}
+                            {# Une annonce peut ne plus avoir d'auteur : l'argument du filtre plantait. #}
+                            Créée{% if announcement.created_by %} par {% firstof announcement.created_by.get_full_name announcement.created_by.username %}{% endif %}
                             le {{ announcement.created_at|date:"d/m/Y" }}
                         </small>
                     </div>

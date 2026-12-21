@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 # ─── Informations de l'église (centralisées) ────────────────────────────────
 from apps.core.church import CHURCH_INFO  # noqa: F401  (identité partagée)
+from apps.core.utils.user_codes import format_user_public_code
 
 
 DONATION_RECEIPT_TEMPLATE_DIR = Path(settings.BASE_DIR) / 'apps' / 'finance' / 'pdf_templates'
@@ -563,10 +564,9 @@ def _get_member_address_line(member):
 
 def _build_donation_receipt_context(online_donation, receipt_number, generated_by=None):
     """Prepare le contexte du recu de don pour Jinja2."""
-    from apps.core.utils.user_codes import format_user_public_code
     issue_date = timezone.now()
     donation_date = online_donation.created_at
-    member_name = online_donation.member.get_full_name() if online_donation.member else ''
+    member_name = online_donation.member.full_name if online_donation.member else ''
     donor_name = online_donation.donor_name or member_name or online_donation.donor_email or 'Donateur'
     donor_secondary_line = (
         online_donation.donor_email
@@ -655,7 +655,7 @@ def generate_donation_receipt_pdf(online_donation):
     return pdf_bytes, receipt_number
 
 
-def generate_transaction_receipt_pdf(transaction):
+def generate_transaction_receipt_pdf(transaction, generated_by=None):
     """
     Génère un PDF de reçu pour une transaction manuelle (espèces, chèque, virement…).
 
@@ -675,7 +675,7 @@ def generate_transaction_receipt_pdf(transaction):
     issue_date = timezone.now()
     donation_date = transaction.transaction_date
 
-    member_name = transaction.member.get_full_name() if transaction.member else ''
+    member_name = transaction.member.full_name if transaction.member else ''
     donor_name = member_name or transaction.description or 'Donateur'
     donor_secondary_line = ''
     donor_address_line = _get_member_address_line(transaction.member)
@@ -730,6 +730,7 @@ def generate_transaction_receipt_pdf(transaction):
         'amount_words': _amount_to_words(transaction.amount),
         'recurring_note': '',
         'generation_date_display': _format_datetime_fr(issue_date),
+        'operator_code': format_user_public_code(generated_by),
     }
 
     html_content = _render_donation_receipt_template('donation_receipt.html.j2', context)
@@ -743,7 +744,7 @@ def generate_transaction_receipt_pdf(transaction):
     return pdf_bytes, receipt_number
 
 
-def generate_campaign_donation_receipt_pdf(donation):
+def generate_campaign_donation_receipt_pdf(donation, generated_by=None):
     """
     Génère un PDF de reçu pour un don de campagne.
 
@@ -797,6 +798,7 @@ def generate_campaign_donation_receipt_pdf(donation):
         'amount_words': _amount_to_words(donation.amount),
         'recurring_note': '',
         'generation_date_display': _format_datetime_fr(issue_date),
+        'operator_code': format_user_public_code(generated_by),
     }
 
     html_content = _render_donation_receipt_template('donation_receipt.html.j2', context)

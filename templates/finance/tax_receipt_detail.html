@@ -10,10 +10,14 @@
         <i class="bi bi-file-pdf me-1"></i> Télécharger PDF
     </a>
     {% if receipt.donor_email or receipt.member and receipt.member.email %}
-    <a href="{% url 'finance:tax_receipt_send' receipt.pk %}" class="btn btn-success"
-       onclick="return confirm('Envoyer le reçu à {{ receipt.donor_email|default:receipt.member.email }} ?')">
-        <i class="bi bi-envelope me-1"></i> Envoyer par email
-    </a>
+    {% firstof receipt.donor_email receipt.member.email as recipient_email %}
+    <form method="post" action="{% url 'finance:tax_receipt_send' receipt.pk %}" class="d-inline"
+          onsubmit="return confirm('Envoyer le reçu à {{ recipient_email|escapejs }} ?')">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-success">
+            <i class="bi bi-envelope me-1"></i> Envoyer par email
+        </button>
+    </form>
     {% endif %}
 </div>
 {% endblock %}
@@ -84,7 +88,7 @@
             <div class="card-body">
                 <p class="mb-2">
                     <small class="text-muted">Émis par</small><br>
-                    {{ receipt.issued_by.get_full_name|default:receipt.issued_by.username|default:"-" }}
+                    {% firstof receipt.issued_by.get_full_name receipt.issued_by.username "-" %}
                 </p>
                 <p class="mb-0">
                     <small class="text-muted">Date de création</small><br>

@@ -211,7 +211,7 @@
             <h4 class="mb-2">{{ import_log.file_name }}</h4>
             
             <div class="d-flex align-items-center gap-3 text-muted">
-                <span><i class="bi bi-person me-1"></i>{{ import_log.imported_by.get_full_name|default:import_log.imported_by.username }}</span>
+                <span><i class="bi bi-person me-1"></i>{% firstof import_log.imported_by.get_full_name import_log.imported_by.username %}</span>
                 <span><i class="bi bi-calendar me-1"></i>{{ import_log.started_at|date:"d/m/Y H:i" }}</span>
                 {% if import_log.duration %}
                 <span><i class="bi bi-clock me-1"></i>{{ import_log.duration }}</span>

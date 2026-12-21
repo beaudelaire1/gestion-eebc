@@ -211,10 +211,12 @@ def category_list(request):
     
     # Statistiques d'utilisation
     for category in categories:
-        category.equipment_count = category.equipment_set.filter(is_deleted=False).count()
-        category.active_equipment_count = category.equipment_set.filter(
-            is_deleted=False,
-            condition__in=[Equipment.Condition.EXCELLENT, Equipment.Condition.GOOD]
+        # La relation s'appelle ``equipment`` (related_name) ; la suppression est
+        # logique via ``is_active`` (Equipment.soft_delete).
+        category.equipment_count = category.equipment.filter(is_active=True).count()
+        category.active_equipment_count = category.equipment.filter(
+            is_active=True,
+            condition__in=[Equipment.Condition.NEW, Equipment.Condition.GOOD]
         ).count()
     
     context = {
@@ -318,7 +320,7 @@ def category_delete(request, pk):
     category = get_object_or_404(Category, pk=pk)
     
     # Vérifier s'il y a des équipements liés
-    equipment_count = category.equipment_set.filter(is_deleted=False).count()
+    equipment_count = category.equipment.filter(is_active=True).count()
     
     if request.method == 'POST':
         if equipment_count > 0:
@@ -327,7 +329,7 @@ def category_delete(request, pk):
             if reassign_to_id:
                 try:
                     new_category = Category.objects.get(pk=reassign_to_id)
-                    category.equipment_set.filter(is_deleted=False).update(category=new_category)
+                    category.equipment.update(category=new_category)
                     messages.success(
                         request, 
                         f'{equipment_count} équipement(s) réassigné(s) à "{new_category.name}".'
@@ -337,7 +339,7 @@ def category_delete(request, pk):
                     return redirect('inventory:category_delete', pk=pk)
             else:
                 # Supprimer la catégorie des équipements (mettre à null)
-                category.equipment_set.filter(is_deleted=False).update(category=None)
+                category.equipment.update(category=None)
                 messages.warning(
                     request, 
                     f'{equipment_count} équipement(s) n\'ont plus de catégorie.'

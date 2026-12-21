@@ -457,28 +457,32 @@ class NotificationService:
         """
         recipients = []
         
-        # Si l'événement a des inscrits
+        # Si l'événement a des inscrits (une inscription pointe vers un compte)
         if hasattr(event, 'registrations'):
-            for registration in event.registrations.filter(is_active=True):
-                if hasattr(registration, 'member') and registration.member.email:
-                    recipients.append({
-                        'email': registration.member.email,
-                        'name': registration.member.get_full_name()
-                    })
-        
+            registrations = event.registrations.select_related('user').filter(
+                user__is_active=True,
+                user__email__isnull=False,
+            ).exclude(user__email='')
+            for registration in registrations:
+                user = registration.user
+                recipients.append({
+                    'email': user.email,
+                    'name': user.get_full_name() or user.username,
+                })
+
         # Si pas d'inscrits, utiliser tous les membres actifs avec email
         if not recipients:
             try:
                 from apps.members.models import Member
                 members = Member.objects.filter(
-                    is_active=True,
+                    status=Member.Status.ACTIF,
                     email__isnull=False
                 ).exclude(email='')
-                
+
                 for member in members:
                     recipients.append({
                         'email': member.email,
-                        'name': member.get_full_name()
+                        'name': member.full_name
                     })
             except Exception as e:
                 logger.warning(f"Impossible de récupérer les membres: {e}")

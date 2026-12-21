@@ -251,7 +251,7 @@ def transaction_receipt_pdf(request, pk):
         return redirect('finance:transaction_detail', pk=pk)
 
     from .pdf_service import generate_transaction_receipt_pdf
-    pdf_bytes, receipt_number = generate_transaction_receipt_pdf(transaction)
+    pdf_bytes, receipt_number = generate_transaction_receipt_pdf(transaction, generated_by=request.user)
 
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
     response['Content-Disposition'] = f'inline; filename="recu_{receipt_number}.pdf"'
@@ -297,7 +297,7 @@ def member_info_api(request, pk):
     if city_line:
         address_parts.append(city_line)
     return JsonResponse({
-        'name': member.get_full_name(),
+        'name': member.full_name,
         'email': member.email or '',
         'address': ', '.join(p for p in address_parts if p.strip()),
     })
@@ -1223,7 +1223,14 @@ def budget_category_delete(request, pk):
         messages.success(request, f'Catégorie "{category.name}" supprimée avec succès.')
         return redirect('finance:budget_category_list')
     
-    return render(request, 'finance/budget_category_delete_confirm.html', {'category': category})
+    # La suppression est logique : les lignes et demandes gardent leur catégorie.
+    # Le gabarit affiche ces volumes pour information ; sans eux il plantait.
+    context = {
+        'category': category,
+        'budget_items_count': BudgetItem.objects.filter(category=category).count(),
+        'budget_requests_count': BudgetRequest.objects.filter(category=category).count(),
+    }
+    return render(request, 'finance/budget_category_delete_confirm.html', context)
 
 
 # =============================================================================

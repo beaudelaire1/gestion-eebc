@@ -242,7 +242,7 @@ def donation_receipt_pdf(request, pk):
         return redirect('campaigns:detail', pk=donation.campaign.pk)
 
     from apps.finance.pdf_service import generate_campaign_donation_receipt_pdf
-    pdf_bytes, receipt_number = generate_campaign_donation_receipt_pdf(donation)
+    pdf_bytes, receipt_number = generate_campaign_donation_receipt_pdf(donation, generated_by=request.user)
 
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
     response['Content-Disposition'] = f'inline; filename="recu_{receipt_number}.pdf"'

@@ -633,7 +633,7 @@
                         <div class="avatar avatar--sm">
                             {{ request.user.first_name|slice:":1"|upper }}{{ request.user.last_name|slice:":1"|upper }}
                         </div>
-                        <span class="d-none d-md-inline">{{ request.user.get_full_name|default:request.user.username }}</span>
+                        <span class="d-none d-md-inline">{% firstof request.user.get_full_name request.user.username %}</span>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><a class="dropdown-item" href="{% url 'accounts:profile' %}">

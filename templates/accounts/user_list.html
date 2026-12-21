@@ -92,7 +92,7 @@
                                                 {{ user.first_name|slice:":1"|upper }}{{ user.last_name|slice:":1"|upper }}
                                             </div>
                                             <div>
-                                                <h6 class="mb-0">{{ user.get_full_name|default:user.username }}</h6>
+                                                <h6 class="mb-0">{% firstof user.get_full_name user.username %}</h6>
                                                 <small class="text-muted">@{{ user.username }}</small>
                                             </div>
                                         </div>

@@ -172,9 +172,12 @@
             </div>
             <div class="card-footer bg-transparent">
                 {% if proof.ocr_status == 'non_traite' or proof.ocr_status == 'echec' %}
-                <a href="{% url 'finance:receipt_process_ocr' proof.pk %}" class="btn btn-sm btn-primary w-100">
-                    <i class="bi bi-cpu me-1"></i> Lancer OCR
-                </a>
+                <form method="post" action="{% url 'finance:receipt_process_ocr' proof.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-primary w-100">
+                        <i class="bi bi-cpu me-1"></i> Lancer OCR
+                    </button>
+                </form>
                 {% else %}
                 <a href="{{ proof.image.url }}" class="btn btn-sm btn-outline-primary w-100" target="_blank">
                     <i class="bi bi-eye me-1"></i> Voir l'image

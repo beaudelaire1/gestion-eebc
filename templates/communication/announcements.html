@@ -36,7 +36,7 @@
                 <p class="text-muted mb-3">{{ announcement.content|sanitize|striptags|truncatechars:260 }}</p>
                 <small class="text-muted">
                     {{ announcement.created_at|date:'d/m/Y à H:i' }}
-                    {% if announcement.created_by %} · {{ announcement.created_by.get_full_name|default:announcement.created_by.username }}{% endif %}
+                    {% if announcement.created_by %} · {% firstof announcement.created_by.get_full_name announcement.created_by.username %}{% endif %}
                 </small>
             </div>
             <a href="{% url 'communication:announcement_detail' announcement.pk %}" class="btn btn-sm btn-outline-primary">Ouvrir</a>

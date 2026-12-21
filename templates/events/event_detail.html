@@ -94,7 +94,7 @@
                     <div class="fw-semibold">
                         <i class="bi bi-person me-2"></i>
                         {% for organizer in event.organizers.all %}
-                            {{ organizer.get_full_name|default:organizer.username }}{% if not forloop.last %}, {% endif %}
+                            {% firstof organizer.get_full_name organizer.username %}{% if not forloop.last %}, {% endif %}
                         {% endfor %}
                     </div>
                 </div>

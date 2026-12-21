@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load role_tags %}
 
 {% block title %}Transaction {{ transaction.reference }} - EEBC{% endblock %}
 {% block page_title %}Transaction {{ transaction.reference }}{% endblock %}
@@ -12,10 +13,14 @@
     <i class="bi bi-file-earmark-pdf me-1"></i> Reçu PDF
 </a>
 {% endif %}
-{% if transaction.status == 'en_attente' and perms.finance.change_financialtransaction %}
-<a href="{% url 'finance:transaction_validate' transaction.pk %}" class="btn btn-success">
-    <i class="bi bi-check-lg me-1"></i> Valider
-</a>
+{% if transaction.status == 'en_attente' and request.user|has_any_role:"admin,finance" %}
+{# La vue n'accepte que POST : un lien GET renvoyait une page 405. #}
+<form method="post" action="{% url 'finance:transaction_validate' transaction.pk %}" class="d-inline">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-success">
+        <i class="bi bi-check-lg me-1"></i> Valider
+    </button>
+</form>
 {% endif %}
 {% endblock %}
 
@@ -150,7 +155,7 @@
                 <h5 class="mb-1">{{ transaction.get_status_display }}</h5>
                 {% if transaction.validated_by %}
                 <small class="text-muted">
-                    Validé par {{ transaction.validated_by.get_full_name|default:transaction.validated_by.username }}
+                    Validé par {% firstof transaction.validated_by.get_full_name transaction.validated_by.username %}
                     <br>le {{ transaction.validated_at|date:"d/m/Y H:i" }}
                 </small>
                 {% endif %}
@@ -165,7 +170,7 @@
             <div class="card-body">
                 <div class="mb-2">
                     <small class="text-muted">Enregistré par</small>
-                    <div>{% if transaction.recorded_by %}{{ transaction.recorded_by.get_full_name|default:transaction.recorded_by.username }}{% else %}-{% endif %}</div>
+                    <div>{% if transaction.recorded_by %}{% firstof transaction.recorded_by.get_full_name transaction.recorded_by.username %}{% else %}-{% endif %}</div>
                 </div>
                 <div class="mb-2">
                     <small class="text-muted">Créé le</small>

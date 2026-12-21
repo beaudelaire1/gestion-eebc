@@ -225,7 +225,7 @@
         </div>
         <div class="doc-meta-item">
             <div class="doc-meta-label">Importé par</div>
-            <div class="doc-meta-value">{{ document.uploaded_by.get_full_name|default:document.uploaded_by.username }}</div>
+            <div class="doc-meta-value">{% firstof document.uploaded_by.get_full_name document.uploaded_by.username %}</div>
         </div>
         <div class="doc-meta-item">
             <div class="doc-meta-label">Date</div>
@@ -283,7 +283,7 @@
             {% if share.recipient_name %}({{ share.recipient_name }}){% endif %}
             <br>
             <small class="text-muted">
-                Par {{ share.shared_by.get_full_name|default:share.shared_by.username }} le {{ share.shared_at|date:"d/m/Y H:i" }}
+                Par {% firstof share.shared_by.get_full_name share.shared_by.username %} le {{ share.shared_at|date:"d/m/Y H:i" }}
                 {% if share.is_expired %}<span class="badge bg-secondary ms-1">Expiré</span>{% endif %}
                 {% if share.accessed_at %}<span class="badge bg-success ms-1">Consulté</span>{% endif %}
             </small>
@@ -306,7 +306,7 @@
         </div>
         <div>
             <strong>{{ log.get_action_display }}</strong>
-            {% if log.user %}par {{ log.user.get_full_name|default:log.user.username }}{% endif %}
+            {% if log.user %}par {% firstof log.user.get_full_name log.user.username %}{% endif %}
             <br>
             <small class="text-muted">{{ log.accessed_at|date:"d/m/Y H:i" }}</small>
         </div>

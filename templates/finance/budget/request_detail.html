@@ -284,7 +284,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
             </div>
             <div class="modal-body">
-                <label class="form-label" for="info-question">Question pour {{ budget_request.requested_by.get_full_name|default:budget_request.requested_by.username }} <span class="text-danger">*</span></label>
+                <label class="form-label" for="info-question">Question pour {% firstof budget_request.requested_by.get_full_name budget_request.requested_by.username %} <span class="text-danger">*</span></label>
                 <textarea class="form-control" id="info-question" name="notes" rows="4" required></textarea>
                 <div class="form-text">La demande reste en attente ; le demandeur reçoit une notification.</div>
             </div>

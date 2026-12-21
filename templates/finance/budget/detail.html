@@ -53,9 +53,12 @@
                             <a href="{% url 'finance:budget_delete' budget_id=budget.id %}" class="btn btn-outline-danger me-2">
                                 <i class="bi bi-trash me-1"></i>Supprimer
                             </a>
-                            <a href="{% url 'finance:budget_submit' budget_id=budget.id %}" class="btn btn-warning">
-                                <i class="bi bi-send me-1"></i>Soumettre
-                            </a>
+                            <form method="post" action="{% url 'finance:budget_submit' budget_id=budget.id %}" class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-warning">
+                                    <i class="bi bi-send me-1"></i>Soumettre
+                                </button>
+                            </form>
                             {% elif budget.status == 'submitted' and user_can_edit %}
                             <a href="{% url 'finance:budget_approve_detailed' budget_id=budget.id %}" class="btn btn-success">
                                 <i class="bi bi-check-circle me-1"></i>Approuver

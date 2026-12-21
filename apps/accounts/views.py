@@ -17,7 +17,7 @@ User = get_user_model()
 
 
 from django.conf import settings
-from apps.core.security import VALID_USER_ROLES
+from apps.core.security import VALID_USER_ROLES, can_assign_role
 from apps.core.utils.recaptcha import validate_recaptcha
 from apps.core.utils.turnstile import validate_turnstile_with_ip
 import logging
@@ -352,6 +352,25 @@ def user_detail_view(request, user_id):
     return render(request, 'accounts/user_detail.html', context)
 
 
+def _merge_edited_roles(actor, target, posted_roles):
+    """Calcule les rôles après modification d'un compte.
+
+    Seuls les rôles que ``actor`` peut attribuer sont pilotés par les cases du
+    formulaire ; les autres rôles déjà portés par ``target`` sont conservés.
+    Avant, l'enregistrement remplaçait tout par les cases cochées : les rôles
+    absents du formulaire, et tous les rôles faute de cases pré-cochées,
+    disparaissaient en silence.
+    """
+    valid = {value for value, _ in User.Role.choices}
+    assignable = {role for role in valid if can_assign_role(actor, role)}
+    kept = [role for role in target.get_roles_list() if role not in assignable]
+    chosen = [role for role in posted_roles if role in assignable and role not in kept]
+    roles = list(dict.fromkeys(kept + chosen))
+    if len(roles) > 1 and 'membre' in roles:
+        roles.remove('membre')
+    return ','.join(roles) or 'membre'
+
+
 @login_required
 def user_update_view(request, user_id):
     """Modifier un utilisateur."""
@@ -381,28 +400,25 @@ def user_update_view(request, user_id):
             user.last_name = last_name
             user.email = email
             user.phone = phone
-            user.role = ','.join(roles) if roles else 'membre'
+            user.role = _merge_edited_roles(request.user, user, roles)
             user.is_active = is_active
             user.save()
             
             messages.success(request, f'Utilisateur {user.get_full_name()} modifié avec succès.')
             return redirect('accounts:user_detail', user_id=user.id)
     
-    # Choix de rôles disponibles
+    # Tous les rôles déclarés, et seulement ceux que l'auteur peut attribuer.
+    # La liste écrite en dur en oubliait quatre (chauffeur, moniteur,
+    # responsable_club, membre).
     role_choices = [
-        ('admin', 'Administrateur'),
-        ('secretariat', 'Secrétariat'),
-        ('pasteur', 'Pasteur'),
-        ('ancien', 'Ancien'),
-        ('diacre', 'Diacre'),
-        ('responsable_groupe', 'Responsable de groupe'),
-        ('finance', 'Finance'),
-        ('encadrant', 'Encadrant'),
+        (value, label) for value, label in User.Role.choices
+        if can_assign_role(request.user, value)
     ]
-    
+
     context = {
         'user_detail': user,
         'role_choices': role_choices,
+        'current_roles': user.get_roles_list(),
         'title': f'Modifier {user.get_full_name()}',
         'submit_text': 'Enregistrer les modifications'
     }

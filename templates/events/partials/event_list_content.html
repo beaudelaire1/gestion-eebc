@@ -52,7 +52,7 @@
                         <div class="d-flex justify-content-between align-items-center">
                             <small class="text-muted">
                                 {% if event.organizers.exists %}
-                                    Par {{ event.organizers.first.get_full_name|default:event.organizers.first.username }}
+                                    Par {% firstof event.organizers.first.get_full_name event.organizers.first.username %}
                                     {% if event.organizers.count > 1 %}
                                         +{{ event.organizers.count|add:"-1" }}
                                     {% endif %}
