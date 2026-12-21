@@ -18,8 +18,8 @@ section fixe l'exigence ; le reste du document dit comment la tenir.
 | **3** copies de chaque donnée | base en service + dump local Coolify + copie chiffrée chez le fournisseur S3 n° 1 + copie chiffrée chez le fournisseur S3 n° 2 (4 copies pour la base) ; pour les médias : stockage de production + archive locale + les deux S3 | onglet **Executions** de Coolify, `/var/log/eebc-backup.log` |
 | **2** supports différents | disque du VPS (bloc) + stockage objet S3 | — |
 | **1** copie hors site | deux, chez **deux fournisseurs distincts de netcup et entre eux**, avec des comptes et des clés distincts | `backup_encrypt_upload.sh` échoue si la seconde destination manque |
-| **1** copie immuable | Object Lock en mode COMPLIANCE (`BACKUP_OBJECT_LOCK_DAYS=30`) : ni une erreur, ni un rançongiciel, ni le détenteur des clés ne peut effacer une sauvegarde avant 30 jours | réglage du bucket + en-tête `x-amz-object-lock-retain-until-date` |
-| **0** erreur à la restauration | contrôle **automatique mensuel** qui télécharge la dernière copie hors site, la déchiffre et la restaure dans une base jetable (`deploy/verify_offsite_backup.sh`) + exercice manuel trimestriel chronométré | sonde de restauration verte, journal § 8 |
+| **1** copie immuable | Backblaze B2 : Object Lock en mode COMPLIANCE (`BACKUP_OBJECT_LOCK_DAYS=30`) : ni une erreur, ni un rançongiciel, ni le détenteur des clés ne peut effacer une sauvegarde avant 30 jours. Cloudflare R2 : règle de rétention du bucket, qui bloque les suppressions mais qu'un administrateur du compte Cloudflare peut retirer (§ 4.5) | B2 : en-tête `x-amz-object-lock-retain-until-date` ; R2 : suppression refusée (HTTP 409 `ObjectLockedByBucketPolicy`) |
+| **0** erreur à la restauration | contrôle **automatique mensuel** qui télécharge la dernière copie hors site, la déchiffre, compare son empreinte SHA-256 à celle jointe à l'envoi (AES-CBC n'authentifie pas le contenu : sans elle, un fichier altéré pourrait passer) et la restaure dans une base jetable (`deploy/verify_offsite_backup.sh`) + exercice manuel trimestriel chronométré | sonde de restauration verte, journal § 8 |
 
 Objectifs de reprise, à inscrire au contrat avec l'église :
 
@@ -252,28 +252,69 @@ le vérifier après une modification de la ressource.
 15 3 * * * set -a; . /etc/eebc-backup.env; set +a; /usr/local/sbin/backup_media.sh >> /var/log/eebc-backup.log 2>&1
 ```
 
-### 4.5 Créer la seconde destination et l'immuabilité
+### 4.5 Créer les deux destinations et l'immuabilité
 
-1. Chez un **second fournisseur** S3 compatible, distinct de netcup et du
-   premier (par exemple l'un chez Scaleway ou OVH Object Storage, l'autre chez
-   Backblaze B2 ou Wasabi, régions UE), créer un bucket privé **avec Object
-   Lock activé à la création** (il ne s'active pas après coup chez la plupart
-   des fournisseurs). Faire de même sur le bucket principal si possible.
-2. Clés d'accès limitées à ce bucket, **sans droit de modifier la
-   configuration Object Lock**.
-3. Règle de cycle de vie : supprimer les versions de plus de 400 jours. Avec
-   `BACKUP_OBJECT_LOCK_DAYS=30`, c'est cette règle, et non le script, qui
-   purge.
-4. Renseigner dans `/etc/eebc-backup.env` :
+Choix retenu : **Backblaze B2** (région EU Central) en destination n° 1 et
+**Cloudflare R2** (juridiction UE) en destination n° 2. Deux fournisseurs,
+deux comptes, deux jeux de clés, tous deux distincts de netcup.
+
+Les deux ne verrouillent pas de la même façon, d'où un réglage par
+destination (`BACKUP_S3_LOCK`, `BACKUP_S3_SECONDARY_LOCK`) :
+
+| | Backblaze B2 | Cloudflare R2 |
+|---|---|---|
+| Mécanisme | S3 Object Lock, mode COMPLIANCE, posé par le script sur chaque objet | « Bucket lock rules » : règle de rétention du bucket. R2 refuse les en-têtes S3 Object Lock |
+| Réglage | `BACKUP_S3_LOCK=object` | `BACKUP_S3_SECONDARY_LOCK=bucket` |
+| Qui peut lever le verrou | personne avant l'échéance, pas même le propriétaire du compte | un administrateur du compte Cloudflare, en supprimant la règle |
+
+La copie réellement immuable est donc celle de B2. R2 protège d'une erreur,
+d'un script défaillant ou d'une clé d'accès volée, mais pas d'un vol du compte
+Cloudflare lui-même : protéger ce compte par une double authentification.
+
+**Backblaze B2**
+
+1. Compte créé en région **EU Central** (la région se choisit à
+   l'inscription).
+2. Bucket **privé**, **Object Lock activé à la création**. Pas de rétention
+   par défaut : le script pose 30 jours sur chaque objet.
+3. Clé d'application (*Application Key*) limitée à ce bucket, en lecture et
+   écriture. La clé principale (*master key*) est refusée par l'API S3.
+4. Règle de cycle de vie : supprimer les versions de plus de 400 jours.
+
+**Cloudflare R2**
+
+1. Bucket créé avec la juridiction **EU** (*Specify jurisdiction*). Elle ne
+   se change plus ensuite, et l'endpoint S3 contient alors `.eu.`.
+2. *Settings* > *Bucket lock rules* > *Add rule* : préfixe vide, 30 jours.
+3. Règle de cycle de vie : supprimer les objets de plus de 400 jours.
+4. Jeton d'API R2 *Object Read & Write* limité à ce bucket. Le jeton d'API
+   Cloudflare du compte n'a rien à faire sur le VPS.
+
+**Configuration** dans `/etc/eebc-backup.env` (jamais dans Coolify : ces clés
+servent à la tâche cron de l'hôte, pas à l'application exposée à Internet) :
 
 ```sh
-BACKUP_S3_SECONDARY_BUCKET='eebc-backups-b'
-BACKUP_S3_SECONDARY_ENDPOINT='https://...'
-BACKUP_S3_SECONDARY_REGION='...'
-BACKUP_S3_SECONDARY_ACCESS_KEY_ID='...'
-BACKUP_S3_SECONDARY_SECRET_ACCESS_KEY='...'
+# n° 1 : Backblaze B2
+BACKUP_S3_BUCKET='<nom du bucket B2, pas son identifiant>'
+BACKUP_S3_ENDPOINT='https://s3.eu-central-003.backblazeb2.com'
+AWS_DEFAULT_REGION='eu-central-003'
+AWS_ACCESS_KEY_ID='<keyID>'
+AWS_SECRET_ACCESS_KEY='<applicationKey>'
+BACKUP_S3_LOCK=object
+
+# n° 2 : Cloudflare R2
+BACKUP_S3_SECONDARY_BUCKET='eebc-backup'
+BACKUP_S3_SECONDARY_ENDPOINT='https://<ID_DE_COMPTE>.eu.r2.cloudflarestorage.com'
+BACKUP_S3_SECONDARY_REGION='auto'
+BACKUP_S3_SECONDARY_ACCESS_KEY_ID='<Access Key ID du jeton R2>'
+BACKUP_S3_SECONDARY_SECRET_ACCESS_KEY='<Secret Access Key du jeton R2>'
+BACKUP_S3_SECONDARY_LOCK=bucket
+
 BACKUP_OBJECT_LOCK_DAYS=30
 ```
+
+La région et le numéro d'endpoint B2 (`eu-central-003` ci-dessus) sont ceux
+affichés sur la page du bucket.
 
 ### 4.6 Brancher les sondes et le contrôle mensuel
 
@@ -312,7 +353,7 @@ Décidée explicitement, pas laissée par défaut.
 | VPS (Coolify) | **Maximum storage (GB)** | 5 | Garde-fou : un disque plein casse PostgreSQL *et* les sauvegardes |
 | S3 (Coolify) | **Days to keep** | 30 | Copie hors VPS non chiffrée, gardée courte |
 | S3 (copie chiffrée) | `BACKUP_REMOTE_RETENTION_DAYS` | 90 | Une corruption ou une suppression de données peut n'être découverte que des semaines plus tard |
-| S3 n° 1 et n° 2 (copies chiffrées, Object Lock) | `BACKUP_OBJECT_LOCK_DAYS` + cycle de vie | 30 j immuables, 400 j conservés | L'immuabilité couvre l'erreur humaine et le rançongiciel ; la conservation longue couvre la corruption découverte tard |
+| S3 n° 1 et n° 2 (copies chiffrées, verrouillées) | B2 : `BACKUP_OBJECT_LOCK_DAYS` ; R2 : règle de rétention du bucket ; cycle de vie des deux | 30 j verrouillés, 400 j conservés | L'immuabilité couvre l'erreur humaine et le rançongiciel ; la conservation longue couvre la corruption découverte tard |
 | VPS (archives médias) | `MEDIA_LOCAL_KEEP` | 3 | Restauration rapide sans saturer le disque |
 
 La rétention distante est volontairement plus longue que la locale : une

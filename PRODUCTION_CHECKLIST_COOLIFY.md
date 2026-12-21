@@ -112,8 +112,10 @@ Procédure : [docs/SAUVEGARDE_RESTAURATION.md](docs/SAUVEGARDE_RESTAURATION.md).
 - [ ] **règle 3-2-1** : seconde destination S3 chez un autre fournisseur que
       netcup et que la première, avec ses propres clés
       (`BACKUP_S3_SECONDARY_*`), et premier envoi constaté dans les deux buckets.
-- [ ] **immuabilité** : Object Lock actif sur les buckets, `BACKUP_OBJECT_LOCK_DAYS`
-      renseigné, tentative de suppression d'un objet refusée (preuve notée).
+- [ ] **immuabilité** : Object Lock actif sur le bucket B2
+      (`BACKUP_S3_LOCK=object`, `BACKUP_OBJECT_LOCK_DAYS` renseigné), règle de
+      rétention 30 j sur le bucket R2 (`BACKUP_S3_SECONDARY_LOCK=bucket`),
+      tentative de suppression d'un objet refusée sur les deux (preuve notée).
 - [ ] dump Coolify **horaire** et copie hors site horaire (RPO 1 h).
 - [ ] **médias** : `deploy/backup_media.sh` planifié chaque nuit, manifeste sans
       fichier introuvable.

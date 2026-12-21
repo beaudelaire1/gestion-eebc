@@ -51,6 +51,18 @@
 #                              pas même le détenteur des clés, ne peut
 #                              l'effacer avant ce délai. Le bucket doit avoir
 #                              été créé avec Object Lock activé.
+#   BACKUP_S3_LOCK / BACKUP_S3_SECONDARY_LOCK
+#                              Verrouillage de chaque destination :
+#       object  verrou COMPLIANCE par objet (en-têtes S3 Object Lock), pendant
+#               BACKUP_OBJECT_LOCK_DAYS. Backblaze B2, Scaleway, AWS.
+#       bucket  le bucket protège lui-même ses objets, par une règle de
+#               rétention (Cloudflare R2 « Bucket lock rules », qui refuse les
+#               en-têtes Object Lock). Rien n'est envoyé ni supprimé : la purge
+#               revient au cycle de vie du bucket.
+#       none    aucun verrou ; purge par le script après
+#               BACKUP_REMOTE_RETENTION_DAYS.
+#                              Défaut : object si BACKUP_OBJECT_LOCK_DAYS > 0,
+#                              none sinon.
 #   BACKUP_REMOTE_RETENTION_DAYS  Rétention distante sans Object Lock (défaut 90).
 #   BACKUP_MAX_AGE_HOURS       Âge maximal du fichier source (défaut 48).
 #   BACKUP_HEALTHCHECK_URL     Sonde « homme mort » (Healthchecks.io ou
@@ -89,7 +101,8 @@ while [[ $# -gt 0 ]]; do
         --kind) KIND="$2"; shift 2 ;;
         --dry-run) DRY_RUN=1; shift ;;
         -h|--help)
-            sed -n '2,75p' "$0" | sed 's/^# \{0,1\}//'
+            # En-tête de commentaires : du titre jusqu'à la 3e ligne de « = ».
+            awk '/^# =+$/ { if (++n == 3) exit } NR > 1' "$0" | sed 's/^# \{0,1\}//'
             exit 0 ;;
         *) echo "Option inconnue : $1" >&2; exit 2 ;;
     esac
@@ -124,6 +137,22 @@ fail() {
 }
 
 [[ -n "${BACKUP_PASSPHRASE:-}" ]] || fail "BACKUP_PASSPHRASE est requis"
+
+DEFAULT_LOCK=none
+if [[ "$OBJECT_LOCK_DAYS" -gt 0 ]]; then
+    DEFAULT_LOCK=object
+fi
+PRIMARY_LOCK="${BACKUP_S3_LOCK:-$DEFAULT_LOCK}"
+SECONDARY_LOCK="${BACKUP_S3_SECONDARY_LOCK:-$DEFAULT_LOCK}"
+for lock in "$PRIMARY_LOCK" "$SECONDARY_LOCK"; do
+    case "$lock" in
+        object)
+            [[ "$OBJECT_LOCK_DAYS" -gt 0 ]] \
+                || fail "verrou « object » demandé sans BACKUP_OBJECT_LOCK_DAYS" ;;
+        bucket|none) ;;
+        *) fail "verrou inconnu : $lock (object, bucket ou none)" ;;
+    esac
+done
 command -v openssl >/dev/null || fail "openssl est requis"
 
 if [[ "$DRY_RUN" -eq 0 ]]; then
@@ -219,24 +248,38 @@ LOCAL_ENC_SIZE="$(wc -c <"$ENC")"
 # Content-MD5 : exigé par S3 pour poser un verrou Object Lock, et contrôle
 # d'intégrité de bout en bout dans tous les cas.
 CONTENT_MD5="$(openssl dgst -md5 -binary "$ENC" | openssl base64)"
+# Empreinte du dump EN CLAIR, jointe à l'objet (métadonnée sha256). Le
+# chiffrement AES-CBC n'authentifie pas le contenu : un fichier altéré peut
+# encore se déchiffrer. verify_offsite_backup.sh compare cette empreinte après
+# déchiffrement, avant toute restauration. Elle porte sur le clair, que seul le
+# détenteur de la passphrase connaît : un fichier modifié ne peut pas être mis
+# en accord avec elle.
+PLAIN_SHA256="$(sha256sum "$DUMP" | cut -d' ' -f1)"
 
 upload_to() {
-    local label="$1" bucket="$2" endpoint="$3" key_id="$4" secret="$5" region="$6"
+    local label="$1" bucket="$2" endpoint="$3" key_id="$4" secret="$5" region="$6" lock="$7"
     (
         export AWS_ACCESS_KEY_ID="$key_id" AWS_SECRET_ACCESS_KEY="$secret" AWS_DEFAULT_REGION="$region"
         unset AWS_SESSION_TOKEN
+        # Depuis la version 2.23, l'AWS CLI ajoute d'office une somme CRC
+        # que tous les stockages compatibles n'acceptent pas (R2 refuse le
+        # CRC32 sur un objet entier). Content-MD5 et la taille contrôlée plus
+        # bas suffisent à vérifier l'intégrité.
+        export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+        export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
         local args=()
         [[ -n "$endpoint" ]] && args+=(--endpoint-url "$endpoint")
 
         local lock_args=()
-        if [[ "$OBJECT_LOCK_DAYS" -gt 0 ]]; then
+        if [[ "$lock" == object ]]; then
             lock_args=(--object-lock-mode COMPLIANCE
                 --object-lock-retain-until-date "$(date -u -d "+${OBJECT_LOCK_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)")
         fi
 
         echo "--- [$label] envoi vers s3://${bucket}/${KEY}"
         aws "${args[@]}" s3api put-object --bucket "$bucket" --key "$KEY" \
-            --body "$ENC" --content-md5 "$CONTENT_MD5" "${lock_args[@]}" >/dev/null \
+            --body "$ENC" --content-md5 "$CONTENT_MD5" --metadata "sha256=$PLAIN_SHA256" \
+            "${lock_args[@]}" >/dev/null \
             || { echo "[$label] envoi impossible" >&2; exit 1; }
 
         local remote_size
@@ -246,19 +289,48 @@ upload_to() {
             echo "[$label] taille distante ($remote_size) différente de la locale ($LOCAL_ENC_SIZE)" >&2
             exit 1
         fi
-        echo "[$label] objet vérifié : $remote_size octets"
+        local remote_sha
+        remote_sha="$(aws "${args[@]}" s3api head-object --bucket "$bucket" --key "$KEY" \
+            --query Metadata.sha256 --output text 2>/dev/null || echo absent)"
+        if [[ "$remote_sha" != "$PLAIN_SHA256" ]]; then
+            echo "[$label] empreinte distante ($remote_sha) absente ou différente" >&2
+            exit 1
+        fi
+        echo "[$label] objet vérifié : $remote_size octets, empreinte sha256 jointe"
 
         # Avec Object Lock, la purge revient à la règle de cycle de vie du
         # bucket : une suppression avant l'échéance serait refusée, et c'est
         # précisément la protection recherchée contre un rançongiciel.
-        if [[ "$OBJECT_LOCK_DAYS" -gt 0 ]]; then
-            echo "[$label] verrou COMPLIANCE ${OBJECT_LOCK_DAYS} j ; purge par le cycle de vie du bucket"
-            exit 0
-        fi
+        case "$lock" in
+            object)
+                echo "[$label] verrou COMPLIANCE ${OBJECT_LOCK_DAYS} j ; purge par le cycle de vie du bucket"
+                exit 0 ;;
+            bucket)
+                echo "[$label] protégé par la règle de rétention du bucket ; purge par son cycle de vie"
+                exit 0 ;;
+        esac
 
         echo "[$label] rétention distante : $RETENTION_DAYS jours"
-        local cutoff
+        local cutoff versioning
         cutoff="$(date -u -d "-${RETENTION_DAYS} days" +%Y-%m-%d)"
+        versioning="$(aws "${args[@]}" s3api get-bucket-versioning --bucket "$bucket" \
+            --query Status --output text 2>/dev/null || echo None)"
+        if [[ "$versioning" == Enabled || "$versioning" == Suspended ]]; then
+            # Sur un bucket versionné, delete-object sans VersionId ne pose
+            # qu'un marqueur de suppression : la version reste stockée et
+            # facturée. Chaque version expirée, marqueurs compris, est donc
+            # supprimée par son identifiant.
+            aws "${args[@]}" s3api list-object-versions --bucket "$bucket" --prefix "${BACKUP_S3_PREFIX}/" \
+                --query "[Versions, DeleteMarkers][] | [?LastModified<='${cutoff}'].[Key, VersionId]" \
+                --output text 2>/dev/null \
+                | while read -r old_key version_id; do
+                    [[ -n "$old_key" && "$old_key" != "None" && -n "$version_id" ]] || continue
+                    echo "  [$label] suppression : $old_key (version $version_id)"
+                    aws "${args[@]}" s3api delete-object --bucket "$bucket" --key "$old_key" \
+                        --version-id "$version_id" >/dev/null || true
+                done
+            exit 0
+        fi
         aws "${args[@]}" s3api list-objects-v2 --bucket "$bucket" --prefix "${BACKUP_S3_PREFIX}/" \
             --query "Contents[?LastModified<='${cutoff}'].Key" --output text 2>/dev/null \
             | tr '\t' '\n' | while read -r old_key; do
@@ -271,13 +343,13 @@ upload_to() {
 
 FAILED=()
 upload_to principale "$BACKUP_S3_BUCKET" "${BACKUP_S3_ENDPOINT:-}" \
-    "${AWS_ACCESS_KEY_ID:-}" "${AWS_SECRET_ACCESS_KEY:-}" "$PRIMARY_REGION" \
+    "${AWS_ACCESS_KEY_ID:-}" "${AWS_SECRET_ACCESS_KEY:-}" "$PRIMARY_REGION" "$PRIMARY_LOCK" \
     || FAILED+=(principale)
 
 if [[ -n "${BACKUP_S3_SECONDARY_BUCKET:-}" ]]; then
     upload_to secondaire "$BACKUP_S3_SECONDARY_BUCKET" "${BACKUP_S3_SECONDARY_ENDPOINT:-}" \
         "${BACKUP_S3_SECONDARY_ACCESS_KEY_ID:-}" "${BACKUP_S3_SECONDARY_SECRET_ACCESS_KEY:-}" \
-        "${BACKUP_S3_SECONDARY_REGION:-us-east-1}" \
+        "${BACKUP_S3_SECONDARY_REGION:-us-east-1}" "$SECONDARY_LOCK" \
         || FAILED+=(secondaire)
 fi
 

@@ -40,6 +40,7 @@ fail() { echo "ÉCHEC CONTRÔLE DE RESTAURATION EEBC: $*" >&2; ping_hc /fail "$*
 [[ -n "${BACKUP_PASSPHRASE:-}" ]] || fail "BACKUP_PASSPHRASE est requis"
 [[ -x "$RESTORE" ]] || fail "script de restauration introuvable : $RESTORE"
 command -v aws >/dev/null || fail "aws CLI est requis"
+command -v openssl >/dev/null || fail "openssl est requis"
 
 case "$DESTINATION" in
     principale)
@@ -56,6 +57,11 @@ esac
 
 ARGS=()
 [[ -n "$ENDPOINT" ]] && ARGS+=(--endpoint-url "$ENDPOINT")
+# Comme pour l'envoi : pas de somme CRC imposée par l'AWS CLI 2.23+, que R2
+# et d'autres stockages compatibles ne fournissent pas toujours. L'intégrité
+# est contrôlée plus bas par l'empreinte sha256 du dump en clair.
+export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 
 ping_hc /start
 KEY="$(aws "${ARGS[@]}" s3api list-objects-v2 --bucket "$BUCKET" --prefix "$PREFIX/" \
@@ -69,11 +75,30 @@ LOCAL="$WORKDIR/$(basename "$KEY")"
 echo "=== Contrôle de restauration : s3://$BUCKET/$KEY ($DESTINATION) ==="
 aws "${ARGS[@]}" s3 cp "s3://$BUCKET/$KEY" "$LOCAL" --only-show-errors || fail "téléchargement impossible"
 
+# AES-CBC n'authentifie pas le contenu : un fichier altéré peut se déchiffrer
+# et même se restaurer. L'empreinte du dump en clair, jointe à l'envoi, est
+# comparée avant toute restauration.
+EXPECTED_SHA256="$(aws "${ARGS[@]}" s3api head-object --bucket "$BUCKET" --key "$KEY" \
+    --query Metadata.sha256 --output text 2>/dev/null || true)"
+[[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]] \
+    || fail "empreinte sha256 absente des métadonnées de $KEY"
+
+PLAIN="${LOCAL%.enc}"
+[[ "$PLAIN" != "$LOCAL" ]] || PLAIN="$LOCAL.plain"
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha512 \
+    -pass env:BACKUP_PASSPHRASE -in "$LOCAL" -out "$PLAIN" \
+    || fail "déchiffrement impossible de $KEY"
+rm -f "$LOCAL"
+ACTUAL_SHA256="$(sha256sum "$PLAIN" | cut -d' ' -f1)"
+[[ "$ACTUAL_SHA256" == "$EXPECTED_SHA256" ]] \
+    || fail "empreinte différente pour $KEY : la sauvegarde est altérée"
+echo "Empreinte sha256 conforme : $ACTUAL_SHA256"
+
 DJANGO_ARGS=()
 [[ -n "${EEBC_WEB_CONTAINER:-}" ]] && DJANGO_ARGS=(--django-container "$EEBC_WEB_CONTAINER")
 
 STARTED="$(date +%s)"
-"$RESTORE" --dump "$LOCAL" --decrypt --container "$EEBC_PG_CONTAINER" \
+"$RESTORE" --dump "$PLAIN" --container "$EEBC_PG_CONTAINER" \
     --target-db eebc_restore_monthly "${DJANGO_ARGS[@]}" \
     || fail "la restauration de $KEY a échoué"
 ELAPSED="$(( $(date +%s) - STARTED ))"
