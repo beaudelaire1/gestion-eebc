@@ -7,8 +7,14 @@ durabilité de leurs disques, pas une protection contre une suppression côté
 EEBC ni contre la perte du compte. Cette commande produit donc une copie
 indépendante, que ``deploy/backup_media.sh`` chiffre et envoie hors site.
 
-Elle passe par le stockage Django configuré (Cloudinary, S3 ou disque) : elle
-fonctionne quel que soit ``MEDIA_STORAGE_BACKEND``, sans clé d'API à part.
+Chaque fichier est lu par le stockage de son propre champ (Cloudinary, S3 ou
+disque) : les documents, rangés en ressources « raw » par ``document_storage``,
+sont introuvables par le stockage par défaut. Elle fonctionne quel que soit
+``MEDIA_STORAGE_BACKEND``, sans clé d'API à part.
+
+Les fichiers de travail des imports Excel (``ImportLog.file_path``) sont hors
+champ : ils sont écrits sur le disque du conteneur, lus une fois à l'import et
+effacés à chaque redéploiement. Le manifeste les liste dans ``skipped``.
 
 Usage :
     python manage.py export_media_archive --output /tmp/media.tar.gz
@@ -28,18 +34,32 @@ from django.db import models
 from django.utils import timezone
 
 
-def referenced_media_names():
-    """Chemins de tous les fichiers référencés par un FileField, sans doublon."""
-    names = set()
+# Champs dont les fichiers ne sont pas des médias à conserver : (app, modèle, champ).
+EXCLUDED_FIELDS = frozenset({
+    ('imports', 'ImportLog', 'file_path'),
+})
+
+
+def referenced_media():
+    """Fichiers référencés par un FileField : ``(chemin, stockage du champ)``, sans doublon.
+
+    Renvoie aussi les chemins des champs exclus, pour le manifeste.
+    """
+    files = {}
+    skipped = set()
     for model in apps.get_models():
-        file_fields = [f.name for f in model._meta.get_fields() if isinstance(f, models.FileField)]
-        if not file_fields:
-            continue
-        for row in model._default_manager.values_list(*file_fields):
-            for value in row:
-                if value:
-                    names.add(str(value))
-    return sorted(names)
+        file_fields = [f for f in model._meta.get_fields() if isinstance(f, models.FileField)]
+        for field in file_fields:
+            key = (model._meta.app_label, model.__name__, field.name)
+            values = model._default_manager.exclude(**{field.name: ''}).exclude(
+                **{f'{field.name}__isnull': True}
+            ).values_list(field.name, flat=True)
+            for value in values:
+                if key in EXCLUDED_FIELDS:
+                    skipped.add(str(value))
+                else:
+                    files.setdefault(str(value), field.storage)
+    return sorted(files.items()), sorted(skipped)
 
 
 class Command(BaseCommand):
@@ -57,7 +77,7 @@ class Command(BaseCommand):
         self.stderr.write(message)
 
     def handle(self, *args, **options):
-        names = referenced_media_names()
+        files, skipped = referenced_media()
         missing = []
         archived = 0
         total_bytes = 0
@@ -70,9 +90,9 @@ class Command(BaseCommand):
             tar = tarfile.open(options['output'], mode='w:gz')
 
         with tar:
-            for name in names:
+            for name, storage in files:
                 try:
-                    with default_storage.open(name, 'rb') as handle:
+                    with storage.open(name, 'rb') as handle:
                         data = handle.read()
                 except Exception as exc:  # fichier absent du stockage, réseau
                     missing.append({'name': name, 'error': exc.__class__.__name__})
@@ -87,10 +107,11 @@ class Command(BaseCommand):
             manifest = json.dumps({
                 'generated_at': timezone.now().isoformat(),
                 'storage': f'{default_storage.__class__.__module__}.{default_storage.__class__.__name__}',
-                'referenced': len(names),
+                'referenced': len(files),
                 'archived': archived,
                 'bytes': total_bytes,
                 'missing': missing,
+                'skipped': skipped,
             }, ensure_ascii=False, indent=2).encode('utf-8')
             info = tarfile.TarInfo(name='MANIFEST.json')
             info.size = len(manifest)
@@ -98,8 +119,9 @@ class Command(BaseCommand):
             tar.addfile(info, io.BytesIO(manifest))
 
         self._log(
-            f'Médias : {archived}/{len(names)} archivés ({total_bytes / 1e6:.1f} Mo) '
-            f'en {time.monotonic() - started:.0f} s ; {len(missing)} illisible(s).'
+            f'Médias : {archived}/{len(files)} archivés ({total_bytes / 1e6:.1f} Mo) '
+            f'en {time.monotonic() - started:.0f} s ; {len(missing)} illisible(s) ; '
+            f'{len(skipped)} fichier(s) de travail d\'import hors champ.'
         )
         for item in missing[:20]:
             self._log(f'  illisible : {item["name"]} ({item["error"]})')

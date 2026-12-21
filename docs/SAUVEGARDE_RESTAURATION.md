@@ -139,13 +139,18 @@ pas une protection contre une **suppression** côté EEBC ni contre la perte du
 compte.
 
 `deploy/backup_media.sh` demande au conteneur web une archive de **tous les
-médias référencés par la base** (`manage.py export_media_archive`, qui lit le
-stockage configuré, Cloudinary ou S3), la garde en local (3 dernières), puis la
+médias référencés par la base** (`manage.py export_media_archive`, qui lit chaque
+fichier par le stockage de son champ : Cloudinary « image » ou « raw » pour les
+documents, S3 ou disque), la garde en local (3 dernières), puis la
 chiffre et l'envoie vers les deux destinations S3, sous le préfixe
 `eebc/media`. L'archive contient un `MANIFEST.json` : nombre de fichiers
 référencés, archivés, et liste des fichiers **référencés mais introuvables**.
 Avec `--strict`, un seul fichier introuvable fait échouer la sauvegarde : c'est
 un incident de données à examiner, pas un détail.
+
+Les fichiers Excel déposés pour un import (`ImportLog.file_path`) sont hors champ
+et listés dans `skipped` : ils sont écrits sur le disque du conteneur, lus une
+seule fois et effacés à chaque redéploiement.
 
 Restaurer les médias : déchiffrer l'archive (`openssl enc -d …`, voir § 6),
 l'extraire, puis recopier le dossier `media/` vers le stockage (Cloudinary :
